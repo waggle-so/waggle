@@ -44,8 +44,8 @@ struct AgentsPageTests {
     }
 
     /// One agent connected, the rest not: the header, the list and the asking card.
-    /// The target is 600 pt. With the app's fonts the page is 633 to 638 pt today (the system font differs
-    /// between macOS versions), so it scrolls a little.
+    /// The target is 600 pt. With the app's fonts the page is ~665 to 670 pt today (the system font
+    /// differs between macOS versions), so it scrolls a little; the omp row added one row's height.
     /// This bound stops it from growing; lower it to 600 when the page is trimmed.
     @Test func thePageStaysNearA600PointWindowWithOneAgentConnected() async throws {
         // Measure with the app's own fonts. Without them the fallback font is narrower and the page looks shorter.
@@ -86,7 +86,7 @@ struct AgentsPageTests {
         }.frame(width: width, alignment: .leading))
         // The chrome pads 24 above and below and puts 18 between the header and the content.
         let total = body.fittingSize.height + header.fittingSize.height + 18 + 48
-        #expect(total <= 645, "page is \(total) pt high: body \(body.fittingSize.height), header \(header.fittingSize.height)")
+        #expect(total <= 677, "page is \(total) pt high: body \(body.fittingSize.height), header \(header.fittingSize.height)")
     }
 }
 

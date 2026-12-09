@@ -1,6 +1,6 @@
 # Waggle: rules for coding agents in this repository
 
-Waggle is a native macOS inbox where local coding agents (Claude Code, Codex) ask a human for decisions and
+Waggle is a native macOS inbox where local coding agents (Claude Code, Codex, omp) ask a human for decisions and
 reviews. Humans: read [CONTRIBUTING.md](CONTRIBUTING.md). These rules are for agents, and they say the same
 things in a form you can follow step by step.
 
@@ -21,7 +21,7 @@ daemon/          TypeScript on Bun. One binary `waggle` with subcommands (daemon
   src/protocol/  Zod schemas for every RPC and MCP payload. The single source of truth.
 apps/macos/      Swift 6 + SwiftUI app, built with SwiftPM (Package.swift), macOS 14+.
 relay/           The optional sharing relay (Cloudflare Worker). Sharing is hidden in the app for now.
-plugins/         The Claude Code and Codex plugins.
+plugins/         The Claude Code, Codex and omp plugins.
 site/            waggle.so (static pages).
 docs/            protocol, service, decisions, release notes.
 ```

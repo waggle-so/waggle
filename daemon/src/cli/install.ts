@@ -24,32 +24,28 @@ import {
   isCodexCommandRegistered,
 } from "./codex";
 import { bundledCodexPluginDir, installBundledCodexPlugin } from "./codex-plugin";
+import { bundledOmpPluginDir, installBundledOmpPlugin, isOmpEntryRegistered } from "./omp-plugin";
+import { ompVersion, writeOmpMcpJson } from "./omp";
 
-const RUNTIME_IDS = ["claude", "codex"] as const;
+const RUNTIME_IDS = ["claude", "codex", "omp"] as const;
 type RuntimeArg = (typeof RUNTIME_IDS)[number];
 
-// `waggle install [claude|codex]` (`claude --mcp`: MCP entry only, no plugin, HAIL-136): registers the MCP server for one runtime, or
-// (with no argument) for every runtime found on PATH — neither is required.
-// Idempotent per runtime: re-running prints what did not change. Also removes
-// a legacy LaunchAgent left by an older build (the current or pre-rename
-// label); the pilot installs no LaunchAgent, the service starts on demand
-// (docs/SERVICE.md).
-// Returns 0 on success, 1 when a requested runtime failed to register or (with
-// no argument) none was found, 2 for an unrecognized runtime name.
+// `waggle install [claude|codex|omp]` (`claude --mcp`: MCP entry only, no plugin, HAIL-136): registers the MCP server for one runtime, or
+// (with no argument) for every runtime found on PATH — none is required.
 export async function runInstall(args: string[]): Promise<number> {
   const requested = args[0];
   const refresh = args.includes("--refresh");
   const mcpOnly = args.includes("--mcp");
   if (requested !== undefined && args.slice(1).some((a) => a !== "--refresh" && a !== "--mcp")) {
-    process.stderr.write("waggle install: expected 'claude' or 'codex', then optionally --refresh or --mcp\n");
+    process.stderr.write("waggle install: expected 'claude', 'codex' or 'omp', then optionally --refresh or --mcp\n");
     return 2;
   }
   if (mcpOnly && requested !== "claude") {
     process.stderr.write("waggle install: --mcp goes with 'claude'\n");
     return 2;
   }
-  if (refresh && requested !== "claude" && requested !== "codex") {
-    process.stderr.write("waggle install: --refresh goes with 'claude' or 'codex'\n");
+  if (refresh && requested !== "claude" && requested !== "codex" && requested !== "omp") {
+    process.stderr.write("waggle install: --refresh goes with 'claude', 'codex' or 'omp'\n");
     return 2;
   }
   if (refresh && mcpOnly) {
@@ -57,7 +53,7 @@ export async function runInstall(args: string[]): Promise<number> {
     return 2;
   }
   if (requested !== undefined && !isRuntimeArg(requested)) {
-    process.stderr.write("waggle install: expected 'claude' or 'codex'\n");
+    process.stderr.write("waggle install: expected 'claude', 'codex' or 'omp'\n");
     return 2;
   }
 
@@ -66,22 +62,23 @@ export async function runInstall(args: string[]): Promise<number> {
   let anyInstalled = false;
 
   for (const target of targets) {
-    const found = target === "claude" ? claudeVersion().status === 0 : codexVersion().status === 0;
+    const found =
+      target === "claude" ? claudeVersion().status === 0 : target === "codex" ? codexVersion().status === 0 : ompVersion().status === 0;
     if (!found) {
       if (requested === undefined) {
         process.stdout.write(`Skipped ${target}: not found on PATH.\n`);
         continue;
       }
-      // HAIL-218: a Codex refresh with no Codex has nothing to do. The app runs it at every launch.
-      if (refresh && target === "codex") {
-        process.stdout.write("Codex is not installed: nothing to refresh.\n");
+      // HAIL-218: a Codex or omp refresh with no runtime has nothing to do. The app runs it at every launch.
+      if (refresh && (target === "codex" || target === "omp")) {
+        process.stdout.write(`${target === "codex" ? "Codex" : "omp"} is not installed: nothing to refresh.\n`);
         continue;
       }
       process.stderr.write(`waggle install: ${target} was not found on PATH\n`);
       anyFailed = true;
       continue;
     }
-    const code = target === "claude" ? installClaude(refresh, mcpOnly) : installCodex(refresh);
+    const code = target === "claude" ? installClaude(refresh, mcpOnly) : target === "codex" ? installCodex(refresh) : installOmp(refresh);
     if (code === 0) anyInstalled = true;
     else anyFailed = true;
   }
@@ -91,7 +88,7 @@ export async function runInstall(args: string[]): Promise<number> {
   }
 
   if (requested === undefined && !anyInstalled && !anyFailed) {
-    process.stderr.write("waggle install: no supported runtime found on PATH (claude, codex)\n");
+    process.stderr.write("waggle install: no supported runtime found on PATH (claude, codex, omp)\n");
     return 1;
   }
   return anyFailed ? 1 : 0;
@@ -266,4 +263,46 @@ function removeLegacyCodexEntry(out: NodeJS.WriteStream): void {
   if (!hasLegacyCodexEntry()) return;
   codexMcpRemove(LEGACY_CODEX_SERVER_NAME);
   out.write("Moved the Codex MCP server knock to waggle: removed the old entry.\n");
+}
+
+// omp support: registers the omp MCP server in <agentDir>/mcp.json and installs
+// the bundled extension when there is one. The MCP entry is always kept: it
+// serves Waggle's tools in every mode. The mcp.json edit replaces any existing
+// waggle entry, so a stale command is fixed by writing again rather than
+// removing first. The registered path is the stable install path
+// (stableKnockPath, KNOCK-17). Invalid JSON in an existing mcp.json is never
+// overwritten: the run fails with a clear message instead.
+function installOmp(refresh: boolean): number {
+  const out = process.stdout;
+  const err = process.stderr;
+  const knockPath = stableKnockPath();
+
+  // Like the Codex plugin: with a bundled extension install it. `--refresh`
+  // only updates one that is installed already (the app runs that at launch).
+  const pluginDir = bundledOmpPluginDir();
+  if (pluginDir !== null) {
+    const result = installBundledOmpPlugin(pluginDir, refresh);
+    for (const line of result.lines) out.write(`${line}\n`);
+    if (!result.ok) {
+      err.write(`waggle install: ${result.error}\n`);
+      if (refresh) return 1;
+      out.write("Falling back to the omp MCP server.\n");
+    }
+  } else if (refresh) {
+    // No bundled extension: a refresh has nothing to update (HAIL-218 shape).
+    out.write("No bundled extension: nothing to refresh.\n");
+    return 0;
+  }
+
+  if (isOmpEntryRegistered(process.env, knockPath)) {
+    out.write("omp MCP server waggle is already registered.\n");
+    return 0;
+  }
+  const error = writeOmpMcpJson(knockPath);
+  if (error !== null) {
+    err.write(`${error}\n`);
+    return 1;
+  }
+  out.write("Registered omp MCP server waggle.\n");
+  return 0;
 }

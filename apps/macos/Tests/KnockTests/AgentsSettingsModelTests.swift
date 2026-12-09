@@ -22,6 +22,8 @@ struct AgentsSettingsModelTests {
             "ok    claude found",
             "ok    Claude Code MCP server registered",
             "skip  codex found  (fix: install Codex)",
+            "ok    omp found",
+            "ok    omp MCP server registered",
         ])
         let model = AgentsSettingsModel(runner: runner)
 
@@ -29,8 +31,18 @@ struct AgentsSettingsModelTests {
 
         #expect(model.rows.first { $0.runtime == .claude }?.status == .connected)
         #expect(model.rows.first { $0.runtime == .codex }?.status == .notInstalled)
+        #expect(model.rows.first { $0.runtime == .omp }?.status == .connected)
         let invocations = await runner.invocations
         #expect(invocations == [["doctor"]])
+    }
+
+    @Test func ompIsOneRowAmongTheRuntimeRows() async throws {
+        let runner = FakeCommandRunner()
+        let model = AgentsSettingsModel(runner: runner)
+
+        await model.start()
+
+        #expect(model.rows.map(\.runtime) == [.claude, .codex, .omp])
     }
 
     @Test func aRuntimeFoundButNotRegisteredIsNotConnected() async throws {

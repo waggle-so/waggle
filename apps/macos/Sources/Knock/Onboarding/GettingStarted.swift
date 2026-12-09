@@ -341,7 +341,7 @@ final class GettingStartedModel: ObservableObject {
         switch line {
         case .connect:
             if done { return "\(state.connectedAgent ?? "Your agent") is connected." }
-            return "Connect Claude Code, Codex or the Claude app."
+            return "Connect Claude Code, Codex, omp or the Claude app."
         case .job:
             if done {
                 let project = state.jobProject.map { "Sent to \($0)." } ?? "Sent."

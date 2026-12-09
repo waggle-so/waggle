@@ -324,6 +324,20 @@ describe("pendingText and waitMsFor", () => {
     expect(waitMsFor(s, { MCP_TOOL_TIMEOUT: "30000" })).toBe(50000);
     expect(waitMsFor(s, { MCP_TOOL_TIMEOUT: "100000000" })).toBe(540000);
   });
+
+  // omp support: OMP_MCP_TIMEOUT_MS is omp's MCP request timeout (0 disables it). The wait keeps
+  // 5 s under a positive limit, floored at 10 s, and caps at the 50 s default; without a limit
+  // the wait is the 50 s default, which fits the 60 s waggle entry timeout.
+  test("omp waits 50 s by default and 5 s under a positive OMP_MCP_TIMEOUT_MS", () => {
+    const omp = { ...base, runtime: "omp" as const, clientName: "omp" };
+    expect(waitMsFor(omp, {})).toBe(50000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "0" })).toBe(50000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "not-a-number" })).toBe(50000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "60000" })).toBe(50000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "45000" })).toBe(40000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "12000" })).toBe(10000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "120000" })).toBe(50000);
+  });
 });
 
 describe("images only when needed (HAIL-181)", () => {

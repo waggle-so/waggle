@@ -220,6 +220,8 @@ extension Runtime {
         switch self {
         case .claude: "Claude Code"
         case .codex: "Codex"
+        // omp is the product's CLI name, lowercase (the omp runtime contract).
+        case .omp: "omp"
         }
     }
 }

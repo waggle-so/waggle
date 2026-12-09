@@ -522,8 +522,9 @@ export function startRpcServer(opts: {
             if (case_id && mods.failNudge(case_id)) releaseNudgeWindow(case_id);
             return { ok: true };
           }
-          const hooks = source === "codex-hooks";
-          const id = hooks ? resolveHookSession(session_id, cwd) : session_id;
+          // The hook sources (codex-hooks, omp-hooks) report on events and link by folder.
+          const hooks = source === "codex-hooks" || source === "omp-hooks";
+          const id = hooks ? resolveHookSession(session_id, cwd, source) : session_id;
           mods.report(id, event, event === "tool.call" ? tool : undefined, count, hooks);
           // WAG-267: a turn that began after a delivery and finished is visible work on that reply.
           if (event === "turn.start") turnStarts.set(id, new Date().toISOString());
@@ -541,8 +542,8 @@ export function startRpcServer(opts: {
       {
         params: ModStopCheckParams,
         handle: (p) => {
-          const { session_id, cwd } = p as ModStopCheckParams;
-          return stopCheck(resolveHookSession(session_id, cwd));
+          const { session_id, cwd, source } = p as ModStopCheckParams;
+          return stopCheck(resolveHookSession(session_id, cwd, source));
         },
       },
     ],
@@ -551,8 +552,8 @@ export function startRpcServer(opts: {
       {
         params: ModOpenAskParams,
         handle: (p) => {
-          const { session_id, cwd } = p as ModOpenAskParams;
-          const hookSession = resolveHookSession(session_id, cwd);
+          const { session_id, cwd, source } = p as ModOpenAskParams;
+          const hookSession = resolveHookSession(session_id, cwd, source);
           return {
             open: openAskFor(hookSession) !== undefined,
             case_ids: store.openCaseIds(hookSession),
@@ -1330,17 +1331,20 @@ export function startRpcServer(opts: {
       mods.endPoll(session_id);
     }
   };
-  // HAIL-137: the Waggle session of a Codex hook session. The shim uses CODEX_THREAD_ID as its
-  // session id when Codex gives it one, and then the ids match. Otherwise the hook's folder
-  // picks the one live Codex session in it; with none or two, the hook id stands alone and
-  // nothing is blocked or merged by guess.
-  const resolveHookSession = (hookId: string, cwd?: string): string => {
+  // HAIL-137, extended for omp: the Waggle session of a hook session. The shim uses the agent's
+  // own session id when it has one (CODEX_THREAD_ID for Codex), and then the ids match. Otherwise
+  // the hook's folder picks the one live session of the hook's runtime in it; with none or two,
+  // the hook id stands alone and nothing is blocked or merged by guess. Absent source reads as
+  // codex, so a plugin binary from before omp still resolves.
+  const resolveHookSession = (hookId: string, cwd?: string, source?: string): string => {
     const linked = mods.linked(hookId);
     if (linked !== hookId || store.findSession(hookId)) return linked;
     if (cwd) {
+      // The hook's runtime: omp-hooks is the omp extension, absent or codex-hooks is Codex.
+      const runtime: Runtime = source === "omp-hooks" ? "omp" : "codex";
       const matches = store
         .listSessions()
-        .filter((s) => s.runtime === "codex" && s.state === "live" && s.cwd === cwd && !mods.isLinkTarget(s.id));
+        .filter((s) => s.runtime === runtime && s.state === "live" && s.cwd === cwd && !mods.isLinkTarget(s.id));
       if (matches.length === 1) {
         mods.link(hookId, matches[0].id);
         return matches[0].id;

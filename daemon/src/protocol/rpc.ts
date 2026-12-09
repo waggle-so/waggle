@@ -1147,9 +1147,10 @@ export const ModReportParams = z
     case_id: z.string().min(1).optional(),
     // How many tool calls this report stands for (the mod folds a burst into one).
     count: z.number().int().positive().max(1000).optional(),
-    // HAIL-137: who reports. "codex-hooks" is the Codex plugin's hooks: they report on events
-    // only (no poll), so their state stays fresh longer and they never make a session nudgeable.
-    source: z.enum(["claude-mod", "codex-hooks"]).optional(),
+    // HAIL-137: who reports. "codex-hooks" is the Codex plugin's hooks and "omp-hooks" the omp
+    // extension's: they report on events only (no poll), so their state stays fresh longer and they
+    // never make a session nudgeable.
+    source: z.enum(["claude-mod", "codex-hooks", "omp-hooks"]).optional(),
     // The folder of the reporting session. Used only to match a Codex hook session to the
     // shim session when the two do not share an id.
     cwd: z.string().min(1).max(4096).optional(),
@@ -1167,6 +1168,8 @@ export const ModStopCheckParams = z
   .object({
     session_id: z.string().min(1),
     cwd: z.string().min(1).max(4096).optional(),
+    // Which hooks ask. Absent reads as codex, so a plugin binary from before omp still works.
+    source: z.enum(["codex-hooks", "omp-hooks"]).optional(),
   })
   .strict();
 export type ModStopCheckParams = z.infer<typeof ModStopCheckParams>;

@@ -16,22 +16,23 @@ What changed for people and agents:
 - MCP tools: `waggle_ask`, `waggle_check`, `waggle_update`, `waggle_guide`, `waggle_settings`. Same schemas,
   same behaviour. The MCP server name is `waggle`.
 - CLI: the binary is `waggle`. The app bundle holds `Contents/Resources/waggle` and a `knock` link to it.
-- Plugins: Claude Code `waggle@waggle` (marketplace `waggle`), Codex `waggle@waggle`. User MCP entries are
-  named `waggle`.
+- Plugins: Claude Code `waggle@waggle` (marketplace `waggle`), Codex `waggle@waggle`, and the omp
+  extension `plugins/omp/waggle`. User MCP entries are named `waggle`.
 - User copy: the thing an agent sends is a "request"; agents "ask".
 
 Transition: while `LEGACY_KNOCK_ALIASES` is true (`daemon/src/protocol/legacy-aliases.ts`; the Swift twin is
 `apps/macos/Sources/Knock/Support/LegacyNames.swift`), `waggle mcp` also lists `knock_ask`, `knock_check`,
 `knock_update`, `knock_guide` and `knock_settings`, each with the description "Old name of waggle_<tool>. Use
 waggle_<tool>." and the same schema and handler. `waggle install ... --refresh` moves an installed
-`knock@knock` plugin (Claude Code and Codex) to `waggle@waggle`, and moves a `knock` MCP entry to `waggle`. The app
+`knock@knock` plugin (Claude Code and Codex) to `waggle@waggle`, and moves a `knock` MCP entry to `waggle`. (The omp
+extension never had a knock-named version, so omp has no move.) The app
 moves the Claude desktop app entry `mcpServers.knock` to `mcpServers.waggle` on first launch. A later release sets
 the switch to false and removes the code that reads it.
 
 ## Components
 
 ```text
-Claude Code session ──stdio MCP──► waggle mcp (shim, one per session) ──┐
+An agent session (Claude Code, Codex or omp) ──stdio MCP──► waggle mcp (shim, one per session) ──┐
                                                                       │ unix socket, JSON-RPC 2.0
 waggle CLI ────────────────────────────────────────────────────────────┤ (newline-delimited)
 Waggle.app (SwiftUI) ───────────────────────────────────────────────────┤
@@ -42,7 +43,7 @@ Waggle.app (SwiftUI) ───────────────────�
 - Socket: `~/Library/Application Support/Knock/knock.sock`, mode `0600`.
 - Data root: `~/Library/Application Support/Knock/` holds `knock.db`, `blobs/`, `bundles/`, `logs/`.
   Override with `KNOCK_HOME` (tests always set it).
-- One binary, subcommands: `waggle daemon`, `waggle mcp`, `waggle install [claude|codex]`, `waggle doctor`,
+- One binary, subcommands: `waggle daemon`, `waggle mcp`, `waggle install [claude|codex|omp]`, `waggle doctor`,
   `waggle test-ask`, `waggle uninstall [--purge]`, `waggle mod ...` (HAIL-134, used by the Claude Code
   plugin). `waggle install` with no argument installs every connector found on PATH.
 - No LaunchAgent and no login item: the service starts on demand (see `docs/SERVICE.md`). `waggle mcp`
@@ -67,10 +68,11 @@ Waggle.app (SwiftUI) ───────────────────�
 
 ## MCP tools (served by `waggle mcp`)
 
-The shim reads `KNOCK_RUNTIME` (`claude` | `codex`; unknown or missing = `claude`, so a registration
-made before Codex support still works) to know which connector started it, and identifies its
+The shim reads `KNOCK_RUNTIME` (`claude` | `codex` | `omp`; unknown or missing = `claude`, so a registration
+made before Codex and omp support still works) to know which connector started it, and identifies its
 session on start: `CLAUDE_CODE_SESSION_ID` if present for Claude Code, else a UUID it generates
-(Codex documents no session id for an MCP server subprocess; HAIL-137: for Codex it uses `CODEX_THREAD_ID` when present, else a UUID),
+(Codex documents no session id for an MCP server subprocess; HAIL-137: for Codex it uses `CODEX_THREAD_ID` when present, else a UUID;
+omp passes no session variable to an MCP stdio server at all, checked against omp 18.16.0, so an omp session always gets a generated UUID),
 plus `cwd`, git branch, git root (`git -C <cwd> rev-parse --show-toplevel`) and `pid` of its
 parent. It sends `session.hello` (with `runtime`, `git_root`) to the daemon and keeps the
 connection open. The daemon marks the session `live` while the connection is open.
@@ -78,7 +80,7 @@ connection open. The daemon marks the session `live` while the connection is ope
 On initialize the shim also serves `instructions` in the MCP server options: the `MCP_INSTRUCTIONS`
 constant in `daemon/src/protocol/mcp.ts` (v2, HAIL-38: raised from the original ~1,200-char cap to
 about 3,000), plus one short paragraph from `RUNTIME_NOTES[runtime]` (`instructionsFor(runtime)`)
-where Claude Code and Codex differ - session identity is the clearest one (see above). The common
+where Claude Code, Codex and omp differ - session identity is the clearest one (see above). The common
 text covers: trigger phrases that mean `waggle_ask` ("ask me in Waggle", "send me a review", "check
 with me", "what do you think I should…") and that any decision the human must make goes through
 Waggle, never a question left in the terminal; when not to send a request; how to write a title, a need whose
@@ -131,7 +133,7 @@ a session reflects the live daemon whenever it is reachable, not a stale placeho
 `daemon_version` differs from the one the shim already had (a real reconnect after an update, never
 the first-ever connect), the shim sends `notifications/tools/list_changed`
 (`capabilities.tools.listChanged: true`, declared on the low-level MCP `Server` the shim now runs on)
-so an already-open Claude Code or Codex session re-reads `tools/list` and picks up new tools, new
+so an already-open Claude Code, Codex or omp session re-reads `tools/list` and picks up new tools, new
 fields and new descriptions without a restart, when the client acts on the notification.
 
 **Tested live (2026-09-28, Claude Code 2.1.284, stdio, `claude -p` with a throwaway probe
@@ -460,7 +462,11 @@ case is created):
 
 Behaviour: create the case, then wait for a reply for at most the session's wait (HAIL-181). `KNOCK_ASK_WAIT_MS` overrides it.
 The default is 540000 (9 minutes) for a Claude Code session and 50000 for every other client (the
-Claude app caps a call at 60 s, Codex's `tool_timeout_sec` is 60, an unknown client is not trusted).
+Claude app caps a call at 60 s, Codex's `tool_timeout_sec` is 60, omp's default MCP timeout is 30 s
+but `waggle install omp` writes `"timeout": 60000` on the waggle entry, an unknown client is not
+trusted). For an omp session the shim lowers its wait when `OMP_MCP_TIMEOUT_MS` is set (the env
+var omp inherits into every MCP server, and the shim with it): a positive number gives
+`max(10000, min(50000, limit - 5000))`, so the ask always gives up 5 s before omp would.
 Claude Code's `MCP_TOOL_TIMEOUT` is about 28 hours when unset and progress notifications do not
 extend it, so the shim sends none. When `MCP_TOOL_TIMEOUT` is set, the wait is 30 s under it, never
 below 50 s.
@@ -494,12 +500,12 @@ keeps the last value it gets. It shows on the wire as `SessionInfo.client_name` 
 
 The app names the client from it. A Claude session whose name is not `claude-code*` and whose
 `can_nudge` is false is a desktop client: the app shows "Cowork" when the name contains "cowork"
-(any case) and "Claude app" for every other name. A null name keeps "Claude Code". Claude Code and
-Codex keep their names.
+(any case) and "Claude app" for every other name. A null name keeps "Claude Code". Claude Code,
+Codex and omp keep their names.
 
 For a desktop client the shim leaves the ASD-STE100 limit warnings (`words_warning`) out of the
-`waggle_ask` and `waggle_update` results, because the agent repeats them to the person. Claude Code and
-Codex sessions keep them. The daemon still returns `words_warning` on the RPC.
+`waggle_ask` and `waggle_update` results, because the agent repeats them to the person. Claude Code,
+Codex and omp sessions keep them. The daemon still returns `words_warning` on the RPC.
 
 The desktop guide and instructions tell the agent to say once, after an ask: "When you answer in
 Waggle, paste the line Waggle gives you here so I can continue."
@@ -507,7 +513,7 @@ Waggle, paste the line Waggle gives you here so I can continue."
 For a desktop client the queue row and the ask column show the same fallback after the 2-minute rule
 (HAIL-170): "Claude is not checking" with "Copy reply". It copies `I answered your Waggle question:
 <choice>. Continue.` and confirms "Copied. Paste it in your Claude chat or Cowork task." The "Copy prompt" and
-terminal wording stays for Claude Code and Codex.
+terminal wording stays for Claude Code, Codex and omp.
 
 #### Questions (multi-question decision request, WAG-257)
 
@@ -859,7 +865,7 @@ install step ships them):
   note" to the MCP instructions in place of the Claude Code note (`DESKTOP_RUNTIME_NOTE`), and sends
   `flavour: "desktop"` on `guide.get`. The daemon adds `DESKTOP_GUIDE_SECTION` to the index and to
   the `artifacts` topic: keep calling `waggle_check` until the reply arrives (there is no nudge), send
-  artifacts as content and not as paths, and pass a `topic`. A Claude Code or Codex session gets
+  artifacts as content and not as paths, and pass a `topic`. A Claude Code, Codex or omp session gets
   today's text.
 - `whats-new` (HAIL-48 amendment A1): short, agent-facing changes per version - what a later
   release added that an already-open session's cached tool schemas do not show. Starts with 0.1.9
@@ -1299,6 +1305,7 @@ App and CLI methods:
 | `session.send_prompt` | `{ session_id, text }` | `{ sent: true }` or `{ sent: false, reason }` with `reason` = `session_closed` \| `not_supported` \| `post_failed` (HAIL-169). The text goes to the session's mod as one prompt, submitted as if typed; a busy session takes it when its turn ends. Needs a live session with an attached mod (`not_supported` otherwise). The text is never stored or logged |
 | `sessions.list` | `{}` | `SessionInfo[]`: `{ id, task_id, runtime, task_name, project, branch, cwd, pid, can_nudge, client_name, state, connected_at, last_seen_at }`. Live first, then disconnected, then ended, each newest `last_seen_at` first. `task_id` matches `Case.task_id`; `cwd` is the session's folder (HAIL-59); `pid` is the shim's parent pid, which the app walks up to the terminal app (HAIL-76); `client_name` (HAIL-173, nullable) is the MCP client that started the shim, see "MCP client name" below. Optional `context` (HAIL-72), see "Session context" below |
 | `mod.report` | `{ session_id, event, tool?, case_id?, count?, source?, cwd? }` | `{ ok: true }` (HAIL-134, see "Claude Code plugin and mod") |
+| `mod.stop_check` | `{ session_id, cwd?, source? }` | `{ block, case_id?, reason? }` (HAIL-137, see "Codex plugin and hooks") |
 | `mod.poll` | `{ session_id, wait_ms?, seen?, mod_version? }` | `ModPollResult` (HAIL-134) |
 | `case.open` | `{ case_id? }` | `{ ok: true }`; emits `case.open_requested` (without `case_id`: the app comes forward on its queue). Unknown case: `-32001` (HAIL-134) |
 | `service.status` | `{}` | `{ version, data_root, sessions_live, cases_open, exec_path }` |
@@ -1335,7 +1342,7 @@ App and CLI methods:
 ### Session context (HAIL-72)
 
 `sessions.list` adds an optional `context` to each `SessionInfo`: `SessionContext | null`. It is `null`
-(or absent) for Codex, for a session that is not live, and when no transcript is found. No new MCP
+(or absent) for Codex and omp (neither offers transcript reading), for a session that is not live, and when no transcript is found. No new MCP
 tool, no change to `session.hello`.
 
 `SessionContext` is `{ title, goal, said, last_action, last_action_at, recent[], plan, growing?, changes }`. Every
@@ -1552,7 +1559,7 @@ session is `ended` shows "This agent's session has closed" before the human answ
 at least one region comment. A plain choice or text reply carries none. Comment text, regions and
 capture references stay in the text block.
 
-Not in scope: hooks, `waggle install` changes, Codex.
+Not in scope: hooks, `waggle install` changes, Codex, omp.
 
 ### Claude Code plugin and mod (HAIL-134)
 
@@ -1634,7 +1641,7 @@ every 15 s while an ask is open and no timer runs otherwise.
 ### Codex plugin and hooks (HAIL-137)
 
 Waggle.app ships a Codex plugin at `Contents/Resources/codex-plugin` (a local marketplace named `waggle`:
-`.agents/plugins/marketplace.json` plus `waggle/` with `plugin.json`, `mcp.json`, `skills/waggle/SKILL.md`,
+`.agents/plugins/marketplace.json` plus `waggle/` with `plugin.json`, `skills/waggle/SKILL.md`,
 `hooks/hooks.json`, `bin/waggle-launcher`). Verified against codex-cli 0.154.0 and the Codex docs
 (developers.openai.com/codex/hooks, /codex/mcp, /plugins/build/plugins). `waggle install codex`, when
 `codex plugin --help` works, runs `codex plugin marketplace add <dir>` and `codex plugin add waggle@waggle`,
@@ -1653,10 +1660,11 @@ not registered: it would count each call twice), `Stop` -> `turn.complete` then 
 -> `session.end`. Every report has `source: "codex-hooks"` and the session's `cwd`.
 
 `mod.report` gains the event `session.end` (the daemon forgets the session's live state), the optional
-`source` (`claude-mod` | `codex-hooks`) and `cwd`. A report from `codex-hooks` does not count as a poll: the
+`source` (`claude-mod` | `codex-hooks` | `omp-hooks`) and `cwd`. A report from `codex-hooks` or
+`omp-hooks` does not count as a poll: the
 session is not nudgeable through a mod, and its live state stays fresh for 15 minutes after the last event
 (a Claude Code mod's stays fresh while it polls, 45 s). `sessions.list` then fills `context.live` for a Codex
-session too (it has no transcript reading).
+or omp session too (neither has transcript reading).
 
 *Session id.* The hook's `session_id` is Codex's thread id. The shim uses `CODEX_THREAD_ID` as its session id
 when Codex puts it in the MCP server's environment, and then the ids are equal. Otherwise (the shim keeps a
@@ -1670,7 +1678,49 @@ Call waggle_check with case_id <id> and wait for the answer before ending your t
 most 3 times for one case (memory only), so a turn never loops forever.
 
 *MCP timeout.* Codex's default `tool_timeout_sec` is 60. `waggle_ask` and `waggle_check` hold at most 50 s, so
-they fit; the plugin's `mcp.json` also sets `tool_timeout_sec: 120`.
+they fit.
+
+### omp extension and hooks
+
+Waggle.app ships an omp extension at `Contents/Resources/omp-plugin/waggle/` (`index.ts` plus
+`package.json`), a directory extension in the oh-my-pi format. `waggle install omp` registers the MCP
+server in omp's own config file `<agentDir>/mcp.json` (a `mcpServers.waggle` entry:
+`{ "type": "stdio", "command": <waggle path>, "args": ["mcp"], "env": { "KNOCK_RUNTIME": "omp" }, "timeout": 60000 }`,
+`<agentDir>` = `$PI_CODING_AGENT_DIR` if set, else `${PI_CONFIG_DIR:-$HOME/.omp}/agent`), keeps every
+other key, server and the `$schema` line, and copies the extension to `<agentDir>/extensions/waggle/`.
+omp merges the MCP servers it imports from `~/.claude.json` and `~/.codex/config.toml` into the same
+namespace, and its own config wins on the same name (first definition wins), so the native entry is
+what an omp session uses. `waggle uninstall` removes both. `waggle doctor` prints `ok omp installed as
+plugin` (or `... as MCP entry`) and, when the installed extension's version differs from the bundled
+one, the same differs warning the other runtimes print. Named omp profiles are not covered.
+
+The extension's event handlers run `waggle mod omp-hook <Event>` with the same JSON on stdin as the
+Codex hooks (`{ session_id, cwd?, tool_name? }`). The verb makes one RPC and exits 0 whatever happens.
+Mapping: `session_start` -> `SessionStart` (starts the daemon on demand), `session_switch` ->
+`SessionStart` for the new session id, `agent_start` -> `UserPromptSubmit` (the agent starts working, for a
+typed prompt, a `-p` prompt or a continuation; `input` would see only typed prompts; no prompt text is read),
+`tool_call` -> `PreToolUse` with `event.toolName` (fire and forget: it never blocks the tool),
+`session_stop` -> `Stop` (the extension awaits it, up to 3 s, and returns
+`{ decision: "block", reason }` when the verb prints one), `session_shutdown` -> `SessionEnd`
+(fire and forget, 2 s). Every report has `source: "omp-hooks"` and the session's `cwd`; `mod.stop_check`
+takes an optional `source` (`codex-hooks` | `omp-hooks`, absent = codex) so the daemon resolves the
+session with the right runtime.
+
+*Session id.* omp passes no session variable to an MCP stdio server (a probe server spawned by omp
+18.16.0 saw none), so the shim always generates a UUID, exactly like Codex without `CODEX_THREAD_ID`.
+The daemon matches the hook session to the one live omp session with the same folder and remembers the
+match; with none or two candidates it matches nothing.
+
+*Wait budget.* omp's default MCP request timeout is 30 s; `OMP_MCP_TIMEOUT_MS` (inherited by the shim)
+overrides every per-server `timeout`, and `0` disables it. The install writes `"timeout": 60000` on
+the waggle entry, so the default 50 s wait fits; with `OMP_MCP_TIMEOUT_MS` set the shim waits
+`max(10000, min(50000, limit - 5000))` (see "MCP tools", the wait paragraph).
+
+*Rule block.* `waggle rule add omp` writes the three-line block to `<agentDir>/RULES.md`
+(`PI_CODING_AGENT_DIR`/`PI_CONFIG_DIR` move the folder, like `CLAUDE_CONFIG_DIR` and `CODEX_HOME` do
+for the other runtimes). Not `AGENTS.md`: a user `~/.omp/agent/AGENTS.md` shadows the user's
+`~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` inside omp, while `RULES.md` is an always-apply rule
+that shadows nothing.
 
 ### Keeping questions in Waggle (WAG-265)
 
@@ -1698,10 +1748,11 @@ human, or answered and not yet picked up. Unlike `mod.stop_check` it counts noth
 `catch-questions-off` in the data root; on removes it. The hook reads the file, so the switch works with no
 daemon. Settings › Agents › "Catch questions in the terminal" sets it.
 
-*Rule block.* `waggle rule <status|add|remove> [claude] [codex]` prints one JSON line
+*Rule block.* `waggle rule <status|add|remove> [claude] [codex] [omp]` prints one JSON line
 (`{ lines, agents: { <agent>: { path, present, state } } }`, `state` is `added`, `missing` or `damaged`). Add
 appends the three-line block between `<!-- waggle:start -->` and `<!-- waggle:end -->` to
-`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md` (`CLAUDE_CONFIG_DIR` and `CODEX_HOME` override the folders). It
+`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or omp's `<agentDir>/RULES.md` (`CLAUDE_CONFIG_DIR`,
+`CODEX_HOME`, `PI_CODING_AGENT_DIR` and `PI_CONFIG_DIR` override the folders). It
 leaves other text alone, does nothing when the block is there, and leaves a file with broken markers alone.
 Remove deletes exactly the marked block. The app runs it only on the user's Add or Remove.
 
@@ -1745,7 +1796,7 @@ the per-install salt (the scheme of `project_h`). The daemon puts the same `ask_
 | `compare_toggled` | `variant` = `on` \| `off` (ask) | the Compare switch of the screenshot header is turned on or off (WAG-413); code only |
 | `app_launched`, `app_active` | none | the app starts; the app comes to the front (at most once per UTC hour) |
 | `onboarding_started`, `onboarding_continued`, `first_job_started`, `first_job_finished`, `onboarding_prompt_copied` | none | the steps of the setup window |
-| `onboarding_agent_connected` | `variant` = `claude` \| `codex` | "Connect" on an agent row in setup |
+| `onboarding_agent_connected` | `variant` = `claude` \| `codex` \| `omp` | "Connect" on an agent row in setup |
 | `tour_started`, `tour_finished`, `tour_skipped` | none | the coach marks |
 | `getting_started_line_opened` | `variant` = `connect` \| `job` \| `decision` \| `talk` \| `notifications` \| `design_kit` | a click on a line of the getting started list |
 | `getting_started_hidden` | none | the list is hidden |
@@ -1900,7 +1951,7 @@ no extra call:
 - `latest_reply_delivered_at` (HAIL-64) is when that reply was marked delivered (the agent picked it
   up), `null` while it is queued, failed or absent. The app uses it to move an answered ask from
   "Waiting on agent" to "Answered" 10 minutes after pickup, so the time survives a relaunch.
-- `runtime` is `claude` | `codex`: denormalized from the session that created the case (KNOCK-20),
+- `runtime` is `claude` | `codex` | `omp`: denormalized from the session that created the case (KNOCK-20),
   the same way `task_name`/`project`/`linear_key` are denormalized from the task.
 - `session_state` (HAIL-32) is `live` | `disconnected` | `ended` | `null`: the state of the case's
   owning session, denormalized the same way `runtime` is. `null` only for a case seeded without a
@@ -1979,7 +2030,7 @@ session is still `ended` changes nothing and emits no event. The
 shim also checks its parent every 5 s (`process.ppid` changed, or the pid is gone) and exits.
 
 **Compatibility rule (KNOCK-21, HAIL-27).** A `waggle mcp` shim spawned before an update keeps running
-the old code until its Claude Code or Codex session restarts. `session.hello`'s `client_version` is
+the old code until its Claude Code, Codex or omp session restarts. `session.hello`'s `client_version` is
 optional: the daemon accepts a hello with no version or an older version and serves it with the
 current protocol. When the daemon is older than the client, it answers `session.hello` with a clear
 error instead of failing later: "Waggle's background service is older than this client (daemon X,
@@ -2448,7 +2499,7 @@ Each carries `{ type, case_id?, reply_id?, session_id?, at }`. The app re-reads 
 
 Migration 6 (KNOCK-20) added `sessions.runtime` and `cases.runtime`, both `TEXT NOT NULL DEFAULT
 'claude'` with a `claude`/`codex` check constraint, so an existing database still opens and every
-pre-Codex row reads as `claude`.
+pre-Codex row reads as `claude`. Migration 61 widens the runtime check to omp on sessions and cases.
 
 ## Artifacts
 

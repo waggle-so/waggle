@@ -20,6 +20,8 @@ enum ConnectStepRules {
         switch runtime {
         case .claude: URL(string: "https://docs.claude.com/en/docs/claude-code/overview")!
         case .codex: URL(string: "https://developers.openai.com/codex/cli")!
+        // omp is CLI-only; the repo page is its install page.
+        case .omp: URL(string: "https://github.com/can1357/oh-my-pi")!
         }
     }
 

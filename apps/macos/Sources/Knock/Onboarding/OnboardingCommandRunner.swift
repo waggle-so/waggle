@@ -137,7 +137,7 @@ struct ProcessCommandRunner: OnboardingCommandRunning {
     }
 
     /// The login-shell PATH probe failing does not mean Claude Code (or,
-    /// KNOCK-20, Codex) is missing — it means the check could not run with a
+    /// KNOCK-20, Codex and omp) is missing — it means the check could not run with a
     /// trustworthy PATH (Amendments: "Never show 'Fix: install Claude Code'
     /// when the check could not run; say 'Could not check' instead").
     /// Rewrites only a "found" check's own fix text (a "skip" line since
@@ -255,7 +255,7 @@ private actor ProcessCompletionGate {
 /// binary"; format fixed by `daemon/src/cli/doctor.ts`: `ok    <label>`,
 /// `fail  <label>  (fix: <fix>)` or `skip  <label>  (fix: <fix>)`. KNOCK-20
 /// added `skip` for a runtime that is not found on PATH — neither Claude
-/// Code nor Codex is required, so a missing one is not a failure.
+/// Code, Codex nor omp is required, so a missing one is not a failure.
 enum DoctorCheckStatus: Equatable {
     case ok
     case fail

@@ -33,6 +33,8 @@ import {
   registeredCodexKnockPath,
 } from "./codex";
 import { bundledCodexPluginDir, bundledCodexPluginVersion } from "./codex-plugin";
+import { bundledOmpPluginDir, bundledOmpPluginVersion, installedOmpPluginVersion } from "./omp-plugin";
+import { ompVersionAsync, readOmpMcpJson, registeredOmpKnockPath } from "./omp";
 
 // `waggle doctor`: the version first, then one line per check, ok/fail/skip plus
 // the fix (docs/protocol-mvp.md "Components"). A runtime that is not found on
@@ -71,7 +73,7 @@ interface Check {
 }
 
 interface RuntimeAdapter {
-  id: "claude" | "codex";
+  id: "claude" | "codex" | "omp";
   label: string;
   found(): Promise<boolean>;
   // Fetches the runtime's own `mcp list` stdout once, so the registration
@@ -89,6 +91,9 @@ interface RuntimeAdapter {
   // HAIL-136: true when this runtime supports plugins and the app bundles one, so the
   // app can offer it to a user connected through the MCP entry.
   pluginCapable?(): Promise<boolean>;
+  // omp support: false when the plugin carries no MCP server of its own (the omp extension
+  // only reports hook events), so the MCP entry next to it is the one server, not a second.
+  pluginServesMcp?: boolean;
 }
 
 // HAIL-135: which marketplace the plugin came from, and whether the bundled copy is newer.
@@ -137,6 +142,20 @@ async function codexPluginDetails(): Promise<{ checks: Check[]; warnings: string
   }
   warnings.push("Codex skips the Waggle plugin hooks until you trust them: open /hooks in Codex");
   return { checks, warnings };
+}
+
+// omp support: the omp extension's version compare. No marketplace step and no
+// trust prompt (omp extensions need none), so the details are only the version
+// difference warning.
+async function ompPluginDetails(): Promise<{ checks: Check[]; warnings: string[] }> {
+  const warnings: string[] = [];
+  const dir = bundledOmpPluginDir();
+  const bundled = dir ? bundledOmpPluginVersion(dir) : null;
+  const installed = installedOmpPluginVersion();
+  if (bundled && installed && bundled !== installed) {
+    warnings.push(`installed Waggle omp extension ${installed} differs from this app's ${bundled} (fix: waggle install omp)`);
+  }
+  return { checks: [], warnings };
 }
 
 // `found`/`listStdout` each shell out (`claude --version`, `claude mcp list`,
@@ -191,6 +210,23 @@ const RUNTIMES: RuntimeAdapter[] = [
     pluginChecks: codexPluginDetails,
     pluginCapable: async () => bundledCodexPluginDir() !== null && (await codexPluginsSupportedAsync()),
   },
+  {
+    // omp support: no CLI subcommand probes another agent dir, so the mcp.json
+    // read is local (ompMcpJsonPath); a missing file reads as unregistered.
+    id: "omp",
+    label: "omp",
+    found: async () => (await ompVersionAsync()).status === 0,
+    listStdout: async () => {
+      const file = readOmpMcpJson();
+      return file?.parsed ? JSON.stringify(file.parsed) : "";
+    },
+    isRegistered: (stdout) => registeredOmpKnockPath(stdout) !== null,
+    registeredPath: (stdout) => registeredOmpKnockPath(stdout),
+    plugin: async () => installedOmpPluginVersion() !== null,
+    pluginChecks: ompPluginDetails,
+    pluginCapable: async () => bundledOmpPluginDir() !== null,
+    pluginServesMcp: false,
+  },
 ];
 
 async function collectChecksForRuntime(runtime: RuntimeAdapter): Promise<{ checks: Check[]; warnings: string[] }> {
@@ -224,7 +260,7 @@ async function collectChecksForRuntime(runtime: RuntimeAdapter): Promise<{ check
       pluginWarnings.push(...details.warnings);
     }
     // Two servers for one session: the plugin's and the one `waggle install` made.
-    if (entry) {
+    if (entry && runtime.pluginServesMcp !== false) {
       checks.push({
         label: `${runtime.label} runs Waggle twice (the plugin and an older MCP entry)`,
         status: "fail",

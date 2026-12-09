@@ -1559,6 +1559,93 @@ CREATE INDEX IF NOT EXISTS idx_relay_answers_reply ON relay_answers(reply_id);`)
       if (!cols.some((c) => c.name === "review_json")) db.exec("ALTER TABLE relay_shares ADD COLUMN review_json TEXT");
     },
   },
+  {
+    version: 61,
+    // omp as a third connector (omp support). The shim resolves KNOCK_RUNTIME to
+    // 'claude', 'codex' or 'omp' and sends it in session.hello. SQLite cannot
+    // alter a CHECK, so both tables that carry the two-value runtime CHECK are
+    // rebuilt as in migrations 40 and 54: every column, row and index is kept,
+    // and revisions, captures, replies, comments, messages, option_sets and the
+    // relay tables still point at cases by name.
+    recreatesReferencedTable: true,
+    sql: `
+CREATE TABLE sessions_new (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  cwd TEXT NOT NULL,
+  branch TEXT,
+  pid INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('live', 'disconnected', 'ended')),
+  connected_at TEXT NOT NULL,
+  runtime TEXT NOT NULL DEFAULT 'claude' CHECK (runtime IN ('claude', 'codex', 'omp')),
+  last_seen_at TEXT,
+  can_nudge INTEGER NOT NULL DEFAULT 0,
+  no_git INTEGER NOT NULL DEFAULT 0,
+  client_name TEXT,
+  session_title TEXT
+);
+INSERT INTO sessions_new
+  (id, task_id, cwd, branch, pid, state, connected_at, runtime, last_seen_at, can_nudge, no_git, client_name, session_title)
+  SELECT id, task_id, cwd, branch, pid, state, connected_at, runtime, last_seen_at, can_nudge, no_git, client_name, session_title
+  FROM sessions;
+DROP TABLE sessions;
+ALTER TABLE sessions_new RENAME TO sessions;
+CREATE INDEX idx_sessions_task ON sessions(task_id);
+
+CREATE TABLE cases_new (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  kind TEXT NOT NULL CHECK (kind IN ('question', 'review')),
+  title TEXT NOT NULL,
+  need TEXT NOT NULL,
+  why TEXT NOT NULL,
+  recommendation TEXT NOT NULL,
+  recommendation_why TEXT NOT NULL,
+  options_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL CHECK (status IN ('needs_you', 'waiting_on_agent', 'resolved')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  runtime TEXT NOT NULL DEFAULT 'claude' CHECK (runtime IN ('claude', 'codex', 'omp')),
+  dismissed_at TEXT,
+  status_before_dismiss TEXT
+    CHECK (status_before_dismiss IN ('needs_you', 'waiting_on_agent', 'resolved')),
+  follows_case_id TEXT REFERENCES cases(id),
+  replaces_case_id TEXT REFERENCES cases(id),
+  withdrawn_at TEXT,
+  select_mode TEXT NOT NULL DEFAULT 'one',
+  max_choices INTEGER,
+  recommendations_json TEXT,
+  done_at TEXT,
+  last_check_at TEXT,
+  client_request_id TEXT,
+  request_session_id TEXT,
+  questions_json TEXT NOT NULL DEFAULT '[]',
+  auto_category TEXT,
+  auto_rule TEXT,
+  auto_choice TEXT,
+  auto_answer TEXT,
+  auto_at TEXT
+);
+INSERT INTO cases_new
+  (id, task_id, kind, title, need, why, recommendation, recommendation_why, options_json, status,
+   created_at, updated_at, runtime, dismissed_at, status_before_dismiss, follows_case_id,
+   replaces_case_id, withdrawn_at, select_mode, max_choices, recommendations_json, done_at,
+   last_check_at, client_request_id, request_session_id, questions_json,
+   auto_category, auto_rule, auto_choice, auto_answer, auto_at)
+  SELECT id, task_id, kind, title, need, why, recommendation, recommendation_why, options_json, status,
+   created_at, updated_at, runtime, dismissed_at, status_before_dismiss, follows_case_id,
+   replaces_case_id, withdrawn_at, select_mode, max_choices, recommendations_json, done_at,
+   last_check_at, client_request_id, request_session_id, questions_json,
+   auto_category, auto_rule, auto_choice, auto_answer, auto_at
+  FROM cases;
+DROP TABLE cases;
+ALTER TABLE cases_new RENAME TO cases;
+CREATE INDEX idx_cases_task ON cases(task_id);
+CREATE INDEX idx_cases_status ON cases(status);
+CREATE UNIQUE INDEX idx_cases_client_request ON cases(request_session_id, client_request_id) WHERE client_request_id IS NOT NULL;
+CREATE INDEX idx_cases_auto_at ON cases(auto_at) WHERE auto_at IS NOT NULL;
+`,
+  },
 ];
 
 export function migrate(db: Database): void {

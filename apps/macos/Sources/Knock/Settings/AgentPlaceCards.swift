@@ -17,9 +17,13 @@ final class SettingsRouter: ObservableObject {
 /// What the Agents rows say, so a test can read it. Steps come from each tool's own pages.
 enum AgentPlaceCopy {
     static let download = "Download"
+    /// The install-page link (omp contract): opens the page, downloads nothing itself.
+    static let get = "Get"
     static let claudeApp = "For chats and Cowork. Asks you to confirm first."
     static let claudeAppConnected = "Added to the Claude app settings. Backup kept."
     static let codexPlugin = "Plugin installed. Type /hooks in Codex to trust it once."
+    /// omp extensions load without a trust step, so the note just says it is in (omp runtime contract).
+    static let ompPlugin = "Extension installed."
     static let superset = "Then run superset auth login in Terminal."
     static let conductor = "Waggle fills in your prompt. You press Enter."
 }

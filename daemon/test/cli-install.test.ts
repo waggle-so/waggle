@@ -141,6 +141,16 @@ printf 'launchctl %s\\n' "$*" >> "$LAUNCHCTL_LOG"
 exit 0
 `;
 
+// omp support: the fake `omp` the no-arg install loop needs. omp 18.16.0
+// prints "omp/18.16.0" for --version; no other subcommand is stubbed because
+// install edits <agentDir>/mcp.json directly.
+const OMP_SH = `#!/bin/sh
+case "$1" in
+  --version) echo "omp/18.16.0" ;;
+esac
+exit 0
+`;
+
 interface Stub {
   dir: string;
   claudeState: string;
@@ -150,7 +160,7 @@ interface Stub {
   launchctlLog: string;
 }
 
-function makeStub(opts: { codex?: boolean } = {}): Stub {
+function makeStub(opts: { codex?: boolean; omp?: boolean } = {}): Stub {
   const dir = mkdtempSync(join(tmpdir(), "knock-stub-"));
   const claudeState = join(dir, "claude-state");
   const codexState = join(dir, "codex-state");
@@ -166,6 +176,12 @@ function makeStub(opts: { codex?: boolean } = {}): Stub {
   if (opts.codex !== false) {
     writeFileSync(join(dir, "codex"), CODEX_SH);
     chmodSync(join(dir, "codex"), 0o755);
+  }
+  // omp support: a fake `omp --version` (omp 18.16.0 prints "omp/18.16.0");
+  // install never calls any other omp subcommand (mcp.json is edited directly).
+  if (opts.omp !== false) {
+    writeFileSync(join(dir, "omp"), OMP_SH);
+    chmodSync(join(dir, "omp"), 0o755);
   }
   return { dir, claudeState, codexState, claudeLog, codexLog, launchctlLog };
 }
@@ -272,7 +288,7 @@ function newHome(): string {
   return home;
 }
 
-function newStub(opts: { codex?: boolean } = {}): Stub {
+function newStub(opts: { codex?: boolean; omp?: boolean } = {}): Stub {
   const stub = makeStub(opts);
   stubs.push(stub);
   return stub;
@@ -458,9 +474,15 @@ describe("waggle install (no runtime)", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Registered Claude Code MCP server waggle.");
     expect(result.stdout).toContain("Skipped codex: not found on PATH.");
+    // omp support: the no-arg loop covers omp too, and its mcp.json entry lands
+    // in the temp PI_CODING_AGENT_DIR.
+    expect(result.stdout).toContain("Registered omp MCP server waggle.");
+    expect(JSON.parse(readFileSync(join(home, ".omp", "agent", "mcp.json"), "utf8")).mcpServers.waggle.command).toBe(
+      process.execPath,
+    );
   });
 
-  test("installs both when both are on PATH", async () => {
+  test("installs all three when all three are on PATH", async () => {
     const home = newHome();
     const stub = newStub();
 
@@ -469,6 +491,17 @@ describe("waggle install (no runtime)", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Registered Claude Code MCP server waggle.");
     expect(result.stdout).toContain("Registered Codex MCP server waggle.");
+    expect(result.stdout).toContain("Registered omp MCP server waggle.");
+  });
+
+  test("skips omp in the no-arg loop when it is not on PATH", async () => {
+    // The all-missing error is covered in omp-plugin.test.ts with an empty PATH.
+    const home = newHome();
+    const stub = newStub({ codex: false, omp: false });
+    const result = await runKnock(["install"], envWith(home, stub, {}, { isolatePath: true }));
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Skipped omp: not found on PATH.");
+    expect(result.stdout).not.toContain("Registered omp MCP server waggle.");
   });
 });
 

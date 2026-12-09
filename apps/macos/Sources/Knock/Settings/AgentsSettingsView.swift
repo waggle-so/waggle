@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The Agents page's own doctor probe (HAIL-50 contract: "Claude Code and
-/// Codex rows with Connected / Not connected / Not installed, from the same
+/// The Agents page's own doctor probe (HAIL-50 contract: "Claude Code, Codex and
+/// omp rows with Connected / Not connected / Not installed, from the same
 /// `knock doctor` run onboarding uses"). A separate, page-scoped model
 /// rather than sharing `OnboardingModel` itself - this page re-probes every
 /// time it appears, with none of onboarding's screen/step state - but it
@@ -153,7 +153,7 @@ struct AgentsPageContent: View {
     }
 }
 
-/// The one action a Claude Code or Codex row shows. One value per state, so a row never has two.
+/// The one action a runtime row shows (Claude Code, Codex, omp). One value per state, so a row never has two.
 enum AgentRowAction: Equatable {
     case connect
     case reconnect
@@ -243,6 +243,7 @@ private struct AgentsList: View {
             if claudeApp.justAdded && claudeApp.isConnected { ClaudeAppAfterNote().padding(.horizontal, 14).padding(.bottom, 8) }
             if let message = claudeApp.errorMessage { claudeAppProblem(message) }
             codexRow.id(AgentPlaceCard.codexApp)
+            ompRow
             t3Rows.id(AgentPlaceCard.t3)
             AgentListRow(title: "Superset", note: AgentPlaceCopy.superset) {
                 DownloadButton(url: PlaceInstallLinks.superset)
@@ -355,6 +356,29 @@ private struct AgentsList: View {
 
     private func codexNote(_ row: OnboardingModel.RuntimeRow) -> String? {
         row.status == .connected && row.plugin != .none ? AgentPlaceCopy.codexPlugin : nil
+    }
+
+    // MARK: omp
+
+    /// Mirrors `codexRow`, but omp is CLI-only: "Not installed" opens its install page (omp
+    /// contract), not an app download.
+    @ViewBuilder private var ompRow: some View {
+        let row = row(.omp)
+        AgentListRow(title: "omp", chip: statusChip(row), note: ompNote(row)) {
+            if row.status == .connecting {
+                LoadingStatus(label: "Connecting")
+            } else if row.status == .notInstalled {
+                SettingsSecondaryButton(icon: "arrow.up.right", title: AgentPlaceCopy.get) {
+                    openInBrowser(ConnectStepRules.installURL(for: .omp))
+                }
+            } else {
+                actionButton(AgentRowAction.forRow(row), runtime: .omp)
+            }
+        }
+    }
+
+    private func ompNote(_ row: OnboardingModel.RuntimeRow) -> String? {
+        row.status == .connected && row.plugin != .none ? AgentPlaceCopy.ompPlugin : nil
     }
 
     // MARK: T3 Code

@@ -67,7 +67,7 @@ enum FirstRunRules {
         [
             FirstRunLineItem(
                 line: .connect, isDone: connected,
-                hint: connected ? "\(connectedAgent ?? "Your agent") is connected." : "Connect Claude Code, Codex or the Claude app."),
+                hint: connected ? "\(connectedAgent ?? "Your agent") is connected." : "Connect Claude Code, Codex, omp or the Claude app."),
             FirstRunLineItem(
                 line: .sample, isDone: sampleAnswered,
                 hint: sampleAnswered ? "You answered the sample." : "Pick an option and press Decide."),

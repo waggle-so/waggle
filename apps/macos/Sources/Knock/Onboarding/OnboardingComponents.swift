@@ -227,12 +227,16 @@ struct OnboardingRuntimeRowView: View {
                         .knockTextStyle(Theme.Typography.monoMeta11_5w400)
                         .foregroundColor(Theme.Colors.ink3)
                         .fixedSize(horizontal: false, vertical: true)
-                    // HAIL-137: Codex skips a plugin's hooks until the user trusts them.
-                    if row.runtime == .codex {
+                    // HAIL-137: Codex skips a plugin's hooks until the user trusts them. A switch,
+                    // so the next runtime must say whether it needs the note (omp needs none).
+                    switch row.runtime {
+                    case .codex:
                         Text("Trust the Waggle hooks once: type /hooks in Codex")
                             .knockTextStyle(Theme.Typography.monoMeta11_5w400)
                             .foregroundColor(Theme.Colors.ink3)
                             .fixedSize(horizontal: false, vertical: true)
+                    case .claude, .omp:
+                        EmptyView()
                     }
                 }
             }

@@ -4,7 +4,7 @@
 
 Your agents work in many terminals. When one needs a decision or a review, it sends you a request.
 
-Waggle is a native macOS app. Claude Code and Codex agents send it their questions and reviews. You see
+Waggle is a native macOS app. Claude Code, Codex and omp agents send it their questions and reviews. You see
 every request in one **Needs you** list, with what the agent needs, why it can't decide, and what it
 recommends. For a review you can click through the agent's prototype, pin comments on what you see, and
 send the answer back to the same agent session. You never go back to the terminal.
@@ -21,13 +21,13 @@ signed and notarized, and it updates itself.
 For an agent: read [INSTALL.md](INSTALL.md) and run its steps in order. Every step has a check command and
 the expected output. Stop and report if a check fails.
 
-Requirements: macOS 14 or later, and [Claude Code](https://claude.com/claude-code) or
-[Codex](https://developers.openai.com/codex).
+Requirements: macOS 14 or later, and [Claude Code](https://claude.com/claude-code), [Codex](https://developers.openai.com/codex) or
+[omp](https://github.com/can1357/oh-my-pi).
 
 ## How it works
 
 ```text
-Claude Code or Codex ──MCP: waggle_ask──► waggle mcp ──unix socket──► waggle daemon (SQLite) ◄──► Waggle.app
+Claude Code, Codex or omp ──MCP: waggle_ask──► waggle mcp ──unix socket──► waggle daemon (SQLite) ◄──► Waggle.app
 ```
 
 - **Waggle.app** (`apps/macos`, Swift and SwiftUI): the inbox, the review canvas and Settings.
@@ -93,7 +93,7 @@ items on your Mac.
 | `apps/macos/` | The macOS app |
 | `daemon/` | The `waggle` daemon, the MCP shim and the CLI |
 | `relay/` | The optional sharing relay (Cloudflare Worker) |
-| `plugins/` | The Claude Code and Codex plugins |
+| `plugins/` | The Claude Code, Codex and omp plugins |
 | [docs/protocol-mvp.md](docs/protocol-mvp.md) | The contract between the daemon, the shim and the app |
 | [docs/decisions/](docs/decisions/) | Product decisions and why we made them |
 | [INSTALL.md](INSTALL.md) | Install, connect, test, uninstall |

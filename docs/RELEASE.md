@@ -133,6 +133,17 @@ the launch refresh, `waggle install codex --refresh`, which never installs a mis
 `hooks/hooks.json` also needs a version bump for another reason:** Codex trusts a hook by its hash, and the
 user must trust the changed hooks again (`/hooks` in Codex).
 
+## The omp extension ships inside the app
+
+`scripts/bundle-app.sh` copies `plugins/omp/waggle/` into `Waggle.app/Contents/Resources/omp-plugin`.
+`waggle install omp` copies it from there to the omp agent dir's `extensions/waggle/` (or just registers
+the MCP server in `<agentDir>/mcp.json` when the bundled extension is missing).
+
+Bump `version` in `plugins/omp/waggle/package.json` whenever the extension's `index.ts` changes. omp
+has no update command for a directory extension: `waggle install omp --refresh` (the app runs it at
+launch) copies the bundled extension again when the installed version differs from the bundled one.
+omp extensions need no trust step, so unlike the Codex hooks there is no re-trust after a change.
+
 ## Rolling back
 
 There is no "downgrade" in Sparkle. To roll back, publish a higher version that contains the old code.

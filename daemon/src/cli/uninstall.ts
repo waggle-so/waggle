@@ -20,6 +20,7 @@ import {
   isCodexRegistered,
 } from "./codex";
 import { uninstallCodexPlugin } from "./codex-plugin";
+import { isOmpEntryRegistered, removeOmpEntry, uninstallOmpPlugin } from "./omp-plugin";
 
 // `waggle uninstall [--purge] [--yes]`: removes the MCP registration from every
 // runtime where it exists, plus any legacy LaunchAgent (current or pre-rename
@@ -73,6 +74,16 @@ export async function runUninstall(args: string[]): Promise<number> {
   if (LEGACY_KNOCK_ALIASES && isCodexRegistered(codexList, LEGACY_CODEX_SERVER_NAME)) {
     codexMcpRemove(LEGACY_CODEX_SERVER_NAME);
     out.write("Removed Codex MCP server knock.\n");
+  }
+
+  // omp support: the extension goes first, then the mcp.json entry. Both are
+  // idempotent; the file is only rewritten when an entry existed.
+  for (const line of uninstallOmpPlugin()) out.write(`${line}\n`);
+  if (isOmpEntryRegistered()) {
+    removeOmpEntry();
+    out.write("Removed omp MCP server waggle.\n");
+  } else {
+    out.write("omp MCP server waggle was not registered.\n");
   }
 
   const removed = removeLegacyLaunchAgent();

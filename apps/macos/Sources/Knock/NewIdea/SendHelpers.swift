@@ -7,8 +7,8 @@ enum SendHelpers {
     /// The UserDefaults key of the folder the person picked last.
     static let folderKey = "NewIdeaFolder"
 
-    /// Live Claude Code sessions that can receive a prompt. Codex, closed and no-nudge sessions
-    /// are left out.
+    /// Live Claude Code sessions that can receive a prompt. Codex, omp, closed and no-nudge
+    /// sessions are left out.
     static func sendableSessions(_ sessions: [SessionInfo]) -> [SessionInfo] {
         sessions.filter { $0.state == .live && $0.runtime == .claude && $0.canNudge }
     }

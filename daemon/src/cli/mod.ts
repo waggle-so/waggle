@@ -23,17 +23,21 @@ import { join } from "node:path";
 //                    of the latest assistant message, never its content, and sends only those numbers)
 //   waggle mod claude-hook <Stop|SessionStart>    (the Claude Code plugin's hooks, WAG-265; see below)
 //   waggle mod codex-hook <Event>    (the Codex plugin's hooks; reads Codex's JSON on stdin)
+//   waggle mod omp-hook <Event>      (the omp extension's hooks; same JSON contract as codex-hook)
 //   waggle mod open [--case <id>]     (no case: bring the app forward on its queue)
 
-// HAIL-137: `waggle mod codex-hook <Event>` is what the Waggle Codex plugin's hooks run. Codex
-// writes one JSON object to stdin; this reads it, makes one RPC and prints what Codex expects
-// on stdout. It never fails: any problem prints nothing and exits 0, so a hook can never hold
-// up or break a Codex turn. Only SessionStart starts the daemon on demand (a hook must not
-// wait for a start otherwise). The prompt text of UserPromptSubmit is never read.
+// HAIL-137: `waggle mod codex-hook <Event>` is what the Waggle Codex plugin's hooks run, and
+// `waggle mod omp-hook <Event>` the omp extension's (omp support): the agent writes one JSON
+// object to stdin ({ "session_id", "cwd"?, "tool_name"? }), this reads it, makes one RPC and
+// prints what the agent expects on stdout. It never fails: any problem prints nothing and exits 0,
+// so a hook can never hold up or break a turn. Only SessionStart starts the daemon on demand (a
+// hook must not wait for a start otherwise). The prompt text of UserPromptSubmit is never read.
 //   SessionStart -> turn.complete (idle)   UserPromptSubmit -> turn.start
 //   PreToolUse -> tool.call (tool name; PostToolUse is not used: it would count each call twice)
 //   Stop -> turn.complete, then mod.stop_check (may print {"decision":"block","reason":...})
 //   SessionEnd -> session.end
+// The source names which hooks report ("codex-hooks", "omp-hooks"); the daemon uses it to resolve
+// the hook session against the right runtime's shim sessions.
 const HOOK_RPC_MS = 1_500;
 
 async function readStdin(): Promise<string> {
@@ -47,6 +51,21 @@ async function readStdin(): Promise<string> {
 }
 
 export async function runCodexHook(eventName: string | undefined, input?: string): Promise<number> {
+  return runAgentHook("codex-hooks", eventName, input);
+}
+
+// omp support: `waggle mod omp-hook <Event>`, the omp extension's entry. Same stdin JSON, same
+// event mapping, same never-fail contract; only the reported source differs.
+export async function runOmpHook(eventName: string | undefined, input?: string): Promise<number> {
+  return runAgentHook("omp-hooks", eventName, input);
+}
+
+// One hook RPC session, shared by the codex-hook and omp-hook entries above.
+async function runAgentHook(
+  source: "codex-hooks" | "omp-hooks",
+  eventName: string | undefined,
+  input?: string,
+): Promise<number> {
   const client = new DaemonClient();
   try {
     let payload: Record<string, unknown> = {};
@@ -72,7 +91,7 @@ export async function runCodexHook(eventName: string | undefined, input?: string
     else await client.connect(socket);
     // Tool name only: tool input and output never leave the hook.
     const tool = eventName === "PreToolUse" ? payload.tool_name : undefined;
-    const base = { session_id: session, source: "codex-hooks", ...(cwd ? { cwd } : {}) };
+    const base = { session_id: session, source, ...(cwd ? { cwd } : {}) };
     await client.call(
       "mod.report",
       {
@@ -83,7 +102,7 @@ export async function runCodexHook(eventName: string | undefined, input?: string
       HOOK_RPC_MS,
     );
     if (eventName === "Stop") {
-      const stop = (await client.call("mod.stop_check", { session_id: session, ...(cwd ? { cwd } : {}) }, HOOK_RPC_MS)) as {
+      const stop = (await client.call("mod.stop_check", { session_id: session, source, ...(cwd ? { cwd } : {}) }, HOOK_RPC_MS)) as {
         block?: boolean;
         reason?: string | null;
       };
@@ -233,7 +252,7 @@ async function runUsage(f: Map<string, string>): Promise<number> {
 export async function runMod(argv: string[]): Promise<number> {
   const [verb, ...rest] = argv;
   if (verb === "codex-hook") return runCodexHook(rest[0]);
-  if (verb === "claude-hook") return runClaudeHook(rest[0]);
+  if (verb === "omp-hook") return runOmpHook(rest[0]);
   const f = flags(rest);
   if (f && verb === "usage") return runUsage(f);
   if (!f || (verb !== "poll" && verb !== "report" && verb !== "open")) {

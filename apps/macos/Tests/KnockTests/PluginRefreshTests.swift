@@ -19,4 +19,10 @@ struct PluginRefreshTests {
     @Test func refreshNeverInstallsFresh() {
         #expect(PluginRefresh.arguments == ["install", "claude", "--refresh"])
     }
+
+    // The omp runtime contract: the app refreshes the bundled omp extension at launch, like Codex's.
+    @Test func refreshRunsForOmpToo() {
+        #expect(PluginRefresh.ompArguments == ["install", "omp", "--refresh"])
+        #expect(PluginRefresh.ompFailureMessage == "Waggle could not update its omp extension. Run waggle install omp --refresh in a terminal.")
+    }
 }
