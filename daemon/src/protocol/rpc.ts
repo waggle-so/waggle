@@ -963,7 +963,7 @@ export type CaseShare = z.infer<typeof CaseShare>;
 export const InviteCounts = z.object({ sent: z.number().int(), failed: z.number().int(), limited: z.number().int() });
 export type InviteCounts = z.infer<typeof InviteCounts>;
 export const SharingState = z.object({
-  // False while the Sharing feature is hidden (SHARING_AVAILABLE): the app hides every sharing control.
+  // False while the Sharing feature is hidden (SHARING_AVAILABLE false): the app hides every sharing control.
   available: z.boolean(),
   enabled: z.boolean(),
   // How many cases are shared now, so Settings can say why the switch cannot go off.

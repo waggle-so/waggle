@@ -106,7 +106,7 @@ export async function runDaemon(args: string[]): Promise<number> {
     }),
   );
   // Sharing a case (WAG-387): off until the operator turns Sharing on. The relay is the only host.
-  // SHARING_AVAILABLE hides the whole feature (operator decision 8 Nov).
+  // SHARING_AVAILABLE hides the whole feature when false (8 Nov); true since 11 Dec, as an experimental feature.
   const relay = new RelaySharing({ store, bus, secrets: cc.secrets, baseUrl: cc.relayBaseUrl, available: SHARING_AVAILABLE });
 
   let server: ReturnType<typeof startRpcServer>;

@@ -26,10 +26,12 @@ import type { SecretStore } from "./secrets";
 // connectorConfig() (KNOCK_RELAY_BASE_URL); a release daemon always uses this.
 export const RELAY_BASE_URL = "https://app.waggle.so";
 
-// The one switch for Sharing (operator decision 8 Nov, case c_186e3e80). False: the feature is hidden. The daemon
-// makes no relay call whatever the saved setting says, and the app hides the Sharing and Account pages and every
-// share action. Existing pages on the relay stay up. Set it to true to bring Sharing back.
-export const SHARING_AVAILABLE = false;
+// The one switch for Sharing. Hidden on 8 Nov (case c_186e3e80); back on 11 Dec as an experimental feature
+// (docs/decisions/2026-12-11-sharing-experimental.md): the app shows the Sharing switch on its Experimental page,
+// off by default, so the daemon still makes no relay call until the user turns it on. False hides the feature
+// again: no relay call whatever the saved setting says, and the app hides the Experimental and Account pages and
+// every share action. Existing pages on the relay stay up.
+export const SHARING_AVAILABLE = true;
 
 // One try per minute at most after a failure (no retry storm), and the poll interval for a shared
 // case that waits for the operator.

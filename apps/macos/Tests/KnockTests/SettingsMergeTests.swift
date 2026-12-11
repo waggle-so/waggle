@@ -21,10 +21,11 @@ struct SettingsMergeTests {
     }
 
     @Test func theHiddenPagesKeepTheirRule() {
-        let shown = SettingsPage.visible(sharingAvailable: true)
+        let shown = SettingsPage.visible(sharingAvailable: true, sharingOn: true)
         #expect(shown.count == 11)
-        #expect(shown.contains(.sharing) && shown.contains(.account))
-        #expect(!SettingsPage.visible(sharingAvailable: false).contains(.sharing))
+        #expect(shown.contains(.experimental) && shown.contains(.account))
+        #expect(!SettingsPage.visible(sharingAvailable: false).contains(.experimental))
+        #expect(SettingsPage.initial(environment: ["KNOCK_SETTINGS_PAGE": "sharing"]) == .experimental)
     }
 
     @Test func oldPageNamesOpenTheNewPlace() async throws {

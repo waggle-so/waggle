@@ -34,8 +34,8 @@ Claude Code or Codex ──MCP: waggle_ask──► waggle mcp ──unix socket
 - **The daemon** (`daemon/`, TypeScript on Bun): one `waggle` binary. It owns the SQLite database and a unix
   socket. It starts on demand and stops when idle. No login item, no LaunchAgent.
 - **The MCP shim** (`waggle mcp`): the MCP server your agent talks to. It forwards each call to the daemon.
-- **The relay** (`relay/`, a Cloudflare Worker): serves shared pages for Sharing. Sharing is hidden in the
-  app for now (`SHARING_AVAILABLE` in `daemon/src/connectors/relay.ts`). You can
+- **The relay** (`relay/`, a Cloudflare Worker): serves shared pages for Sharing. Sharing is experimental: turn
+  it on in Settings > Experimental. It is off by default. You can
   [run your own relay](relay/README.md#run-your-own-relay).
 
 1. Your agent calls `waggle_ask` with a question or a review (a screenshot or a small HTML prototype).

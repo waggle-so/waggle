@@ -28,6 +28,9 @@ struct SettingsView: View {
         .background(SettingsEvidenceShot())
         .onAppear { navigation.reportPage() }
         .task { await navigation.loadSharing { try await client.sharingGet() } }
+        .onReceive(NotificationCenter.default.publisher(for: .knockSharingChanged)) { _ in
+            Task { await navigation.loadSharing { try await client.sharingGet() } }
+        }
     }
 
     @ViewBuilder
@@ -45,7 +48,7 @@ struct SettingsView: View {
             AsksSettingsView(model: askPreferences, client: client)
         case .phone:
             PhoneSettingsView(client: client)
-        case .sharing:
+        case .experimental:
             SharingSettingsView(client: client)
         case .account:
             AccountSettingsView(client: client)

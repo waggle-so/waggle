@@ -11,7 +11,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Equatable {
     case asks
     case phone
     case screenshots
-    case sharing
+    case experimental
     case account
     case updates
     case data
@@ -19,10 +19,17 @@ enum SettingsPage: String, CaseIterable, Identifiable, Equatable {
 
     var id: String { rawValue }
 
-    /// The pages the sidebar shows. Sharing and Account belong to the Sharing feature: hidden while the daemon
-    /// says it is not available (operator decision 8 Nov).
-    static func visible(sharingAvailable: Bool) -> [SettingsPage] {
-        sharingAvailable ? allCases : allCases.filter { $0 != .sharing && $0 != .account }
+    /// The pages the sidebar shows. Experimental holds the Sharing switch (operator decision 11 Dec): hidden only
+    /// while the daemon says Sharing is not available (SHARING_AVAILABLE). Account shows only while Sharing is on:
+    /// nothing else needs an account.
+    static func visible(sharingAvailable: Bool, sharingOn: Bool = false) -> [SettingsPage] {
+        allCases.filter { page in
+            switch page {
+            case .experimental: sharingAvailable
+            case .account: sharingAvailable && sharingOn
+            default: true
+            }
+        }
     }
 
     var title: String {
@@ -33,7 +40,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Equatable {
         case .artifacts: "Artifacts"
         case .asks: "Requests"
         case .phone: "Phone"
-        case .sharing: "Sharing"
+        case .experimental: "Experimental"
         case .account: "Account"
         case .updates: "Updates"
         case .data: "Data & privacy"
@@ -49,10 +56,10 @@ enum SettingsPage: String, CaseIterable, Identifiable, Equatable {
         case .artifacts: "How your agents build the pages and screenshots they send you, and how they show in a decision."
         case .asks: "What your agents bring you in Waggle, and how often."
         case .phone: "Get new decisions on your phone and answer them there. Optional, and off until you connect it."
-        case .sharing: "Share a case with your team so they can read it and comment. Off until you turn it on."
+        case .experimental: "New features we are still trying out. Each one is off until you turn it on."
         case .account: "Your Waggle account. Only sharing a case needs it. Local use never does."
         case .updates: "Waggle checks for a new version every hour."
-        case .data: "Everything stays on this Mac. The exceptions are Telegram or Slack, if you connect one on the Phone page, and a case you share, if you turn on Sharing."
+        case .data: "Everything stays on this Mac. The exceptions are Telegram or Slack, if you connect one on the Phone page, and a case you share, if you turn on Sharing in Experimental."
         case .help: "Something not working? Start here."
         }
     }
@@ -66,7 +73,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Equatable {
         case .artifacts: "square.stack"
         case .asks: "bubble.left.and.bubble.right"
         case .phone: "iphone"
-        case .sharing: "person.2"
+        case .experimental: "flask"
         case .account: "person.crop.circle"
         case .updates: "arrow.down.circle"
         case .data: "folder"
@@ -75,17 +82,19 @@ enum SettingsPage: String, CaseIterable, Identifiable, Equatable {
     }
 
     /// Names of pages that no longer exist, and the page that holds their settings now (task 5 of the
-    /// 2026-11-11 UI audit). Previews moved into Artifacts. Ask less moved into Requests.
+    /// 2026-11-11 UI audit). Previews moved into Artifacts. Ask less moved into Requests. Sharing moved into
+    /// Experimental (11 Dec).
     static func page(named raw: String) -> SettingsPage? {
         switch raw {
         case "previews": .artifacts
         case "askLess": .asks
+        case "sharing": .experimental
         default: SettingsPage(rawValue: raw)
         }
     }
 
-    /// `KNOCK_SETTINGS_PAGE=<agents|notifications|screenshots|artifacts|asks|phone|sharing|account|updates|data|help>`
-    /// (`previews` opens Artifacts and `askLess` opens Requests)
+    /// `KNOCK_SETTINGS_PAGE=<agents|notifications|screenshots|artifacts|asks|phone|experimental|account|updates|data|help>`
+    /// (`previews` opens Artifacts, `askLess` opens Requests and `sharing` opens Experimental)
     /// (contract): an evidence hook so the orchestrator can open a page
     /// without a click. An unset or unrecognised value falls back to
     /// `.agents`, the first row.
@@ -112,15 +121,21 @@ final class SettingsNavigationModel: ObservableObject {
     }
 
     /// Hidden until the daemon says Sharing is available, so the pages never flash in and out.
-    @Published private(set) var sharingAvailable = false {
-        didSet { if !visiblePages.contains(selected) { selected = .agents } }
-    }
+    @Published private(set) var sharingAvailable = false
+    /// Whether the Sharing switch is on. Account shows only then.
+    @Published private(set) var sharingOn = false
 
-    var visiblePages: [SettingsPage] { SettingsPage.visible(sharingAvailable: sharingAvailable) }
+    var visiblePages: [SettingsPage] { SettingsPage.visible(sharingAvailable: sharingAvailable, sharingOn: sharingOn) }
 
-    /// Asks the daemon once. With no answer the pages stay hidden.
+    /// Asks the daemon. With no answer the pages stay hidden. Runs again when Sharing changes. A page that is
+    /// no longer shown falls back: Account to Experimental (its switch was just turned off), else Agents.
     func loadSharing(_ get: () async throws -> SharingState) async {
-        if let state = try? await get() { sharingAvailable = state.available }
+        guard let state = try? await get() else { return }
+        sharingAvailable = state.available
+        sharingOn = state.available && state.enabled
+        if !visiblePages.contains(selected) {
+            selected = selected == .account && sharingAvailable ? .experimental : .agents
+        }
     }
 
     private var showAgents: AnyCancellable?

@@ -8,8 +8,9 @@ import { SharingState } from "../src/protocol";
 import { Store } from "../src/store";
 import { rmrf, tmpHome } from "./helpers";
 
-// Operator decision 8 Nov (case c_186e3e80): Sharing is hidden behind SHARING_AVAILABLE. Hidden means no relay
-// call and nothing for the app to show, whatever the saved setting says.
+// Operator decision 8 Nov (case c_186e3e80): Sharing can be hidden behind SHARING_AVAILABLE. Hidden means no relay
+// call and nothing for the app to show, whatever the saved setting says. Since 11 Dec the switch is on and Sharing
+// is an experimental feature, off by default (docs/decisions/2026-12-11-sharing-experimental.md).
 
 let home: string;
 let store: Store;
@@ -42,10 +43,40 @@ afterEach(() => {
   rmrf(home);
 });
 
-describe("Sharing hidden", () => {
-  test("the switch is off in this version", () => {
-    expect(SHARING_AVAILABLE).toBe(false);
+describe("Sharing available, off by default", () => {
+  test("the switch is on in this version", () => {
+    expect(SHARING_AVAILABLE).toBe(true);
   });
+
+  test("a fresh Mac has Sharing off and makes no relay call", async () => {
+    const freshHome = tmpHome();
+    const freshStore = new Store(new Database(join(freshHome, "knock.db")), freshHome, new EventBus());
+    const freshCalls: string[] = [];
+    const fresh = new RelaySharing({
+      store: freshStore,
+      secrets: new MemorySecretStore(),
+      available: true,
+      baseUrl: "http://127.0.0.1:9",
+      log: () => {},
+      fetch: (async (url: string | URL | Request) => {
+        freshCalls.push(String(url));
+        return new Response("{}", { status: 500 });
+      }) as typeof fetch,
+    });
+    try {
+      expect(fresh.enabled()).toBe(false);
+      const state = fresh.state("c_any");
+      expect(state.available).toBe(true);
+      expect(state.enabled).toBe(false);
+      expect(freshCalls).toEqual([]);
+    } finally {
+      fresh.stop();
+      rmrf(freshHome);
+    }
+  });
+});
+
+describe("Sharing hidden", () => {
 
   test("the saved setting does not turn it on, and the state shows nothing", () => {
     expect(sharing.enabled()).toBe(false);
