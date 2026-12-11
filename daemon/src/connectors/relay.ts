@@ -71,7 +71,11 @@ export class RelayCallError extends RelayError {
 }
 
 // `account_email` is the signed-in Waggle account (WAG-392). The device token itself is in the secret store.
-const Saved = z.object({ enabled: z.boolean(), account_email: z.string().optional() });
+// `experimental` marks a switch turned on from the Experimental page (11 Dec). A Mac that turned Sharing on before
+// it was hidden on 8 Nov still has `enabled: true` saved without it: that old value counts as off, so Sharing
+// stays off until the user turns it on again.
+const Saved = z.object({ enabled: z.boolean(), experimental: z.boolean().optional(), account_email: z.string().optional() });
+const ON = { enabled: true, experimental: true } as const;
 
 // The secret-store name of the device token (WAG-392). Never knock.db, a log or an RPC result.
 export const DEVICE_SECRET = "relay-device";
@@ -349,7 +353,8 @@ export class RelaySharing {
   }
 
   enabled(): boolean {
-    return this.available() && this.opts.store.getConnectorSetting("relay", Saved)?.enabled === true;
+    const saved = this.opts.store.getConnectorSetting("relay", Saved);
+    return this.available() && saved?.enabled === true && saved.experimental === true;
   }
 
   // --- the settings switch ---
@@ -361,7 +366,7 @@ export class RelaySharing {
       if (n > 0) throw new RelayError(n === 1 ? "Stop sharing the shared case first." : `Stop sharing the ${n} shared cases first.`);
     }
     const email = this.accountEmail();
-    this.opts.store.setConnectorSetting("relay", on ? { enabled: true, ...(email ? { account_email: email } : {}) } : email ? { enabled: false, account_email: email } : null);
+    this.opts.store.setConnectorSetting("relay", on ? { ...ON, ...(email ? { account_email: email } : {}) } : email ? { enabled: false, account_email: email } : null);
     if (!on) this.cancelConnect();
     return this.state();
   }
@@ -437,7 +442,7 @@ export class RelaySharing {
   private clearSignIn(error: string | null): void {
     this.opts.secrets.delete(DEVICE_SECRET);
     const saved = this.opts.store.getConnectorSetting("relay", Saved);
-    if (saved) this.opts.store.setConnectorSetting("relay", saved.enabled ? { enabled: true } : null);
+    if (saved) this.opts.store.setConnectorSetting("relay", saved.enabled && saved.experimental ? ON : null);
     this.accountError = error;
   }
 
@@ -506,7 +511,7 @@ export class RelaySharing {
       } catch {
         return this.failConnect(c, "Waggle could not save the sign-in on this Mac.");
       }
-      this.opts.store.setConnectorSetting("relay", { enabled: true, account_email: data.email ?? "" });
+      this.opts.store.setConnectorSetting("relay", { ...ON, account_email: data.email ?? "" });
       this.connecting = null;
       this.accountError = null;
       return;

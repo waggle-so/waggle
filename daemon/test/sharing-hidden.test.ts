@@ -76,6 +76,39 @@ describe("Sharing available, off by default", () => {
   });
 });
 
+describe("Sharing saved before the hide", () => {
+  // Operator, 11 Dec: Sharing is off by default and turns on from the Experimental page. A Mac that had it on
+  // before 8 Nov must not come back with Sharing on.
+  test("an old saved switch counts as off, and the Experimental switch turns it on", async () => {
+    const oldHome = tmpHome();
+    const oldStore = new Store(new Database(join(oldHome, "knock.db")), oldHome, new EventBus());
+    oldStore.setConnectorSetting("relay", { enabled: true, account_email: "me@example.com" });
+    const oldCalls: string[] = [];
+    const old = new RelaySharing({
+      store: oldStore,
+      secrets: new MemorySecretStore(),
+      available: true,
+      baseUrl: "http://127.0.0.1:9",
+      log: () => {},
+      fetch: (async (url: string | URL | Request) => {
+        oldCalls.push(String(url));
+        return new Response("{}", { status: 500 });
+      }) as typeof fetch,
+    });
+    try {
+      expect(old.enabled()).toBe(false);
+      expect(old.state("c_any").enabled).toBe(false);
+      expect(old.setEnabled(true).enabled).toBe(true);
+      expect(old.enabled()).toBe(true);
+      expect(old.setEnabled(false).enabled).toBe(false);
+      expect(oldCalls).toEqual([]);
+    } finally {
+      old.stop();
+      rmrf(oldHome);
+    }
+  });
+});
+
 describe("Sharing hidden", () => {
 
   test("the saved setting does not turn it on, and the state shows nothing", () => {
