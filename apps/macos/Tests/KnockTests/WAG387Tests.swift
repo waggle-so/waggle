@@ -65,9 +65,10 @@ struct WAG387Tests {
         #expect(state.error == nil)
     }
 
-    @Test func sharingHasItsOwnSettingsPage() {
-        #expect(SettingsPage.allCases.contains(.sharing))
-        #expect(SettingsPage.sharing.title == "Sharing")
+    @Test func sharingLivesOnTheExperimentalPage() {
+        #expect(SettingsPage.allCases.contains(.experimental))
+        #expect(SettingsPage.experimental.title == "Experimental")
+        #expect(SettingsPage.page(named: "sharing") == .experimental)
     }
 
     // WAG-389

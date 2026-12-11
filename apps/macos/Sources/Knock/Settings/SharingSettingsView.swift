@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Sharing page (WAG-387): one switch. Off by default. With it off, Waggle makes no call to the sharing service.
+/// The Experimental page (11 Dec; was the Sharing page, WAG-387). It holds the Sharing switch. Off by default. With it off, Waggle makes no call to the sharing service.
 @MainActor
 final class SharingSettingsModel: ObservableObject {
     @Published private(set) var state: SharingState = .off
@@ -48,6 +48,8 @@ final class SharingSettingsModel: ObservableObject {
         problem = nil
         do {
             state = try await setCall(on)
+            // The Settings sidebar shows Account only while Sharing is on.
+            NotificationCenter.default.post(name: .knockSharingChanged, object: nil)
         } catch {
             problem = PhoneSettingsModel.words(for: error)
             await load()
@@ -63,13 +65,13 @@ struct SharingSettingsView: View {
     }
 
     var body: some View {
-        SettingsPageChrome(title: SettingsPage.sharing.title, subtitle: SettingsPage.sharing.subtitle) {
+        SettingsPageChrome(title: SettingsPage.experimental.title, subtitle: SettingsPage.experimental.subtitle) {
             VStack(alignment: .leading, spacing: 8) {
                 SettingsSectionLabel("SHARING")
                 SettingsCard {
                     SettingsCardRow(
                         title: "Sharing",
-                        subtitle: "Adds a Share button to each case. Waggle then talks to one service, app.waggle.so, only for a case you share.",
+                        subtitle: "Share a case with your team so they can read it and comment. Adds a Share button to each case. Waggle then talks to one service, app.waggle.so, only for a case you share.",
                         showsDivider: false
                     ) {
                         Toggle("", isOn: Binding(get: { model.state.enabled }, set: { on in Task { await model.setEnabled(on) } }))

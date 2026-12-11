@@ -45,7 +45,7 @@ opt-in and calls fixed hosts only:
 |---|---|---|
 | Telegram connector | daemon | `api.telegram.org` |
 | Slack connector | daemon | `slack.com`, `wss-*.slack.com` |
-| Sharing and Waggle account (hidden for now) | daemon | `app.waggle.so` (outbound HTTPS only) |
+| Sharing and Waggle account (experimental, Settings > Experimental, off by default) | daemon | `app.waggle.so` (outbound HTTPS only) |
 | T3 Code | app | loopback only (`127.0.0.1`, `::1`, `localhost`) |
 | Updates (release builds only) | app (Sparkle) | the release feed on `github.com` |
 

@@ -234,9 +234,9 @@ struct WAG392Tests {
         watch.cancel()
     }
 
-    @Test func theAccountPageSitsAfterSharing() {
+    @Test func theAccountPageSitsAfterExperimental() {
         let pages = SettingsPage.allCases
-        #expect(pages.firstIndex(of: .account) == pages.firstIndex(of: .sharing)! + 1)
+        #expect(pages.firstIndex(of: .account) == pages.firstIndex(of: .experimental)! + 1)
         #expect(SettingsPage.account.title == "Account")
         #expect(!SettingsPage.account.subtitle.contains("\u{2014}"))
         #expect(SettingsPage.initial(environment: ["KNOCK_SETTINGS_PAGE": "account"]) == .account)
