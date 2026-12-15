@@ -44,6 +44,7 @@ export const ARTIFACT_ERROR_CODES: readonly string[] = [
   "too_large",
   "markdown_bad_extension",
   "diagram_bad_extension",
+  "diagram_parse_error",
   "screenshot_bad_extension",
   "screenshot_not_png",
   "screenshot_not_jpeg",

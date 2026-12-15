@@ -1794,7 +1794,7 @@ content or path can be sent. A path or a long string fails validation with `-326
 
 *Error code (WAG-409).* A failed call (`result` = `error_*`) also carries `error_code`: a stable snake_case
 word (`^[a-z][a-z0-9_]{1,59}$`) such as `bundle_dir_not_found`, `bundle_entry_missing`, `html_empty`,
-`too_large`, `not_png_or_jpeg`, `unknown_guide_topic`, `invalid_params` or `daemon_unreachable`. The
+`too_large`, `not_png_or_jpeg`, `diagram_parse_error`, `unknown_guide_topic`, `invalid_params` or `daemon_unreachable`. The
 `result` word comes from the code (`daemon/src/protocol/error-codes.ts`), never from words in the error
 text. The daemon puts the code in `error.data.error_code` (also on `-32602` and `-32004`). A daemon that
 names none gets the code from the RPC code, else `unclassified`. The error text is neither stored nor
@@ -2506,7 +2506,13 @@ moves it into storage, makes it read-only and removes the incoming directory.
   source is drawn with a pinned Mermaid build bundled in the app resources (MIT license shipped
   next to it, no CDN); `.svg` is shown as is after sanitising (strip `<script>`, `on*` attributes,
   `<foreignObject>`, and external `href`s). Zoom/pan (HAIL-127/131) and Comment mode work on it. A
-  render error shows "Waggle could not draw this diagram" plus the source in a mono block. The case
+  render error shows "Waggle could not draw this diagram" plus the source in a mono block. Before it
+  stages a `.mmd` file, the shim parses it with the same Mermaid build (embedded in the binary, run in a
+  `vm` context with a small fake DOM, no network). A syntax error fails `waggle_ask` or `waggle_update`
+  with `diagram_parse_error`: the text names the line, quotes the parser message and says the usual
+  causes (`;`, `#` or quotes inside a label). No case or round is made. Any other parser failure lets
+  the file through, so the check never blocks a diagram the app can draw
+  (docs/decisions/2026-12-15-check-mermaid-in-shim.md). The case
   pane card shows a scaled render of the diagram (no separate preview file). Queue rows show
   "Diagram".
 - `case.create` and `case.update` accept an artifact only when its path is inside

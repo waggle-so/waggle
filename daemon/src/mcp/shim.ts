@@ -1,3 +1,4 @@
+import { checkDiagramArtifacts } from "../artifacts/mermaid-check";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { defaultKitMarkdown, readDesignKit, withDesignKit } from "../guide/design-kit";
@@ -594,6 +595,7 @@ async function handleKnockAsk(
   state: ShimState,
   args: Record<string, unknown>,
 ): Promise<{ content: McpContent[] }> {
+  await checkDiagramArtifacts(state.cwd, args);
   const staged = withStagedArtifact(state, args);
   // HAIL-197: one id per tool call, reused by every retry of it, so a retry never makes a second ask.
   const withId = { ...staged, client_request_id: randomUUID() };
@@ -648,6 +650,7 @@ async function handleKnockUpdate(
   state: ShimState,
   args: Record<string, unknown>,
 ): Promise<{ content: McpContent[] }> {
+  await checkDiagramArtifacts(state.cwd, args);
   const staged = withStagedArtifact(state, args);
   const updated = (await callDaemon(state, "case.update", staged, 15000)) as Case & {
     words_warning?: string | null;

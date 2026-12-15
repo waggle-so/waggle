@@ -59,6 +59,8 @@ With no design system found, use a neutral palette and the system UI font. Say i
 | A diagram with a title, a legend, cards or notes around it | `html_bundle` with `tokens.css` | You control the page. Give it a purpose-built preview. |
 | A plain file for the user's repo | `.svg` or `.mmd` file in the repo | The repo keeps a file that tools can read. |
 
+In a `.mmd` file, keep labels plain: no `;`, `#` or quotes inside a label (Mermaid reads `;` as a new line). Use a comma or "and". Waggle rejects a `.mmd` file that does not parse with `diagram_parse_error` and the line.
+
 Default: use the `diagram` artifact. Use the `html_bundle` only when the page around the diagram carries meaning. Read `references/output.md` for the bundle layout, the roles map and the preview. Read the guide topic `artifacts` (waggle_guide) for the artifact limits.
 
 ## 7. Check before you send

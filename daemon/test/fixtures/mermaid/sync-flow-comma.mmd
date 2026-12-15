@@ -1,0 +1,31 @@
+sequenceDiagram
+    autonumber
+    participant A as Client A (editor)
+    participant S as Server (/api/notebooks/:id)
+    participant B as Client B (editor, was offline)
+
+    Note over A,B: Each client stores lastSeq per notebook and baseRev per note
+
+    A->>S: GET /changes?since=lastSeq
+    S-->>A: changes[] + headSeq
+    A->>S: PUT /notes/42 {title, body, baseRev: 3}
+    S->>S: check role ≥ editor, baseRev 3 == rev 3
+    S->>S: rev = 4, seq = 18, append CHANGE
+    S-->>A: 200 {rev: 4, seq: 18}
+    S--)B: SSE "changed" {headSeq: 18}
+
+    Note over B: B edited note 42 offline from rev 3
+
+    B->>S: PUT /notes/42 {body, baseRev: 3}
+    S->>S: baseRev 3 ≠ rev 4: stale write
+    alt only fields A did not touch changed (field merge)
+        S->>S: merge fields, rev = 5, seq = 19
+        S-->>B: 200 {rev: 5, merged: true}
+    else same field changed by both
+        S->>S: keep A's version, save B's as conflict copy (conflictOf = 42), seq = 19
+        S-->>B: 409 {current: rev 4, conflictCopyId}
+        Note over B: UI shows "Conflicted copy" next to the note
+    end
+    S--)A: SSE "changed" {headSeq: 19}
+    A->>S: GET /changes?since=18
+    S-->>A: [note 42 rev 5] or [conflict copy]
