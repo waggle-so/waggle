@@ -14,10 +14,11 @@ const SHIM_ONLY = new Set([
   "sessions/naming.ts",
   "guide/design-kit.ts",
   "artifacts/stage.ts",
+  "artifacts/mermaid-check.ts",
   "cli/test-ask.ts",
 ]);
 // Names that read a project folder. The daemon must not import or call them.
-const PROJECT_READERS = ["gitFootprint", "gitRoot(", "gitBranch(", "readDesignKit", "stageBundle", "stageMarkdown", "stageScreenshot"];
+const PROJECT_READERS = ["gitFootprint", "gitRoot(", "gitBranch(", "readDesignKit", "stageBundle", "stageMarkdown", "stageScreenshot", "checkDiagramArtifacts"];
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

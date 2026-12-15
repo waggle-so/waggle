@@ -88,6 +88,10 @@ Use Mermaid when the diagram is a flow or a structure that reads better from a s
         D -- yes --> E[Ship]
         D -- no --> B
 
+Keep Mermaid labels plain. Do not put `;`, `#` or quotes inside a label: Mermaid reads `;` as a new
+line. Use a comma or the word "and". Waggle parses a `.mmd` file before it accepts it. If it does not
+parse, the call fails with `diagram_parse_error` and the line. Fix the file and send it again.
+
 Stage it by writing the file into your working tree, then pass its path:
 
     artifact: { type: "diagram", path: "./notes/review-flow.mmd" }
