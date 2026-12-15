@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waggle · Intro</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<meta property="og:site_name" content="Waggle">
+<meta property="og:title" content="Waggle: the inbox for your agents' decisions">
+<meta property="og:description" content="Agents bring the context and the artifacts. You bring the judgement. Waggle keeps the decision.">
+<meta property="og:image" content="https://waggle.so/og.png">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#16181A; --ink2:#4A4C50; --mute:#6b6b6b; --line:#E6E6E6; --faint:#d9d9d9; --list:#FAFAFA;
+  --honey:#F2B01E; --honey-d:#C98A00; --honey-soft:#FDF4DA; --red:#E0352B; --green:#18A058; --green-soft:#E3F5EA;
+  --blue:#2B59F0; --blue-soft:#F2F5FE; --ease:cubic-bezier(0.23,1,0.32,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#fff;color:var(--ink);overflow:hidden}
+body{font:400 clamp(17px,1.5vw,22px)/1.5 "Inter Tight",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+.deck{position:relative;height:100svh}
+.slide{position:absolute;inset:0;display:grid;align-content:center;padding:6vh 8vw 10vh;opacity:0;pointer-events:none;
+  transform:translateY(10px);transition:opacity 220ms ease-out,transform 220ms ease-out}
+.slide.on{opacity:1;pointer-events:auto;transform:none;transition:opacity 420ms var(--ease) 60ms,transform 520ms var(--ease) 60ms}
+.slide .in{max-width:1200px;width:100%;margin:0 auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6vw;align-items:center}
+.live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:10px;vertical-align:1px;animation:livep 1.6s ease-in-out infinite}
+@keyframes livep{0%,100%{opacity:1}50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.live-dot{animation:none}}
+.live-call{background:var(--honey-soft);border-left:3px solid var(--honey-d);padding:12px 16px;border-radius:0 12px 12px 0;color:var(--ink)!important}
+.afig-media .pv{display:none}.afig-media .pv[data-m="diagram"]{display:inline}.afig-media .tile[data-m="diagram"] .frame{stroke:#F2B01E;stroke-width:2}
+.afig{width:100%;height:auto;display:block;max-height:62vh}
+.afig{--eo:cubic-bezier(0.23,1,0.32,1);--eio:cubic-bezier(0.77,0,0.175,1);overflow:visible}
+.afig .e{opacity:0;transform:translateY(6px);transform-box:fill-box;transform-origin:center;transition:none}
+.slide.on .afig .e{opacity:1;transform:none;transition:opacity 420ms var(--eo) calc(var(--i,0) * 60ms + 360ms),transform 520ms var(--eo) calc(var(--i,0) * 60ms + 360ms)}
+.afig .ln{stroke-dasharray:1;stroke-dashoffset:1}
+.slide.on .afig .ln{stroke-dashoffset:0;transition:opacity 200ms ease calc(var(--i,0) * 60ms + 360ms),stroke-dashoffset 760ms var(--eio) calc(var(--i,0) * 60ms + 360ms)}
+.afig .grow{transform-origin:var(--o) 50%;transform:scaleX(var(--s))}
+.slide.on .afig .grow{transform:scaleX(1);transition:opacity 300ms ease calc(var(--i,0) * 60ms + 360ms),transform 1100ms var(--eio) calc(var(--i,0) * 60ms + 560ms)}
+.afig .e.frag{transform:translate(var(--dx),var(--dy))}
+.slide.on .afig .e.frag{transform:none}
+.afig .e.burst{transform-box:view-box;transform-origin:580px 210px;transform:scale(.55)}
+.slide.on .afig .e.burst{transform:none;transition:opacity 160ms ease-out calc(var(--i,0) * 60ms + 360ms),transform 420ms var(--eo) calc(var(--i,0) * 60ms + 360ms)}
+.slide.on .afig-slop .tm{transform-box:fill-box;transform-origin:center;animation:jolt 360ms var(--eo) 760ms 1}
+@keyframes jolt{20%{transform:translateX(-4px) rotate(-3deg)}45%{transform:translateX(4px) rotate(2deg)}70%{transform:translateX(-2px)}}
+.afig .bee .wing{transform-box:fill-box;transform-origin:50% 100%;animation:flap 140ms ease-in-out infinite alternate}
+.afig .bee .w2{animation-delay:-70ms}
+@keyframes flap{to{transform:scaleY(.4)}}
+@media (prefers-reduced-motion:reduce){.afig .e,.slide.on .afig .e{opacity:1;transform:none;transition:none}.afig .ln{stroke-dasharray:none}.afig .bee .wing,.slide.on .afig-slop .tm{animation:none}}
+.figcap{font-size:13px;color:var(--mute);margin-top:10px;text-align:center}
+.kicker{font:500 13px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--honey-d);margin:0 0 22px}
+h1{font-size:clamp(44px,6.4vw,92px);font-weight:500;line-height:1.02;letter-spacing:-0.04em;margin:0 0 24px;text-wrap:balance}
+h2{font-size:clamp(34px,4.2vw,62px);font-weight:500;line-height:1.06;letter-spacing:-0.035em;margin:0 0 24px;text-wrap:balance}
+p{margin:0 0 .8em;color:var(--ink2);text-wrap:pretty;max-width:34em}
+.lead{font-size:clamp(20px,1.9vw,28px);color:var(--mute);letter-spacing:-0.015em;line-height:1.35}
+.quote{font-size:clamp(22px,2.2vw,32px);font-weight:500;letter-spacing:-0.02em;line-height:1.3;color:var(--ink);border-left:3px solid var(--honey);padding-left:22px;margin:28px 0 0}
+.quote small{display:block;font-size:15px;font-weight:400;color:var(--mute);margin-top:10px;letter-spacing:0}
+ul.clean{list-style:none;margin:0;padding:0}
+ul.clean li{padding:12px 0;border-top:1px solid var(--line);color:var(--ink2)}
+ul.clean li b{color:var(--ink);font-weight:600}
+.logo{display:inline-flex;align-items:center;gap:12px;font-size:28px;font-weight:500;letter-spacing:-0.035em;margin-bottom:56px}
+/* terminal */
+.term{background:#16181A;color:#E8E8E8;border-radius:14px;padding:26px 28px;font:15px/1.7 "JetBrains Mono",ui-monospace,monospace;box-shadow:0 20px 60px rgba(0,0,0,.12)}
+.term .dim{color:#8A8F94}
+.cursor{display:inline-block;width:9px;height:18px;background:#E8E8E8;vertical-align:-3px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+/* ask card */
+.ask{border:1px solid var(--line);border-radius:16px;padding:22px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.06)}
+.ask .q{font-size:21px;font-weight:600;letter-spacing:-0.02em;margin:6px 0 14px;line-height:1.25}
+.meta{font-size:13px;color:var(--mute);display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block}
+.opt{border:1px solid var(--line);border-radius:12px;padding:11px 14px;margin-top:8px;font-size:15px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.opt span{color:var(--mute);font-size:13px}
+.opt.rec{border-color:var(--honey);background:var(--honey-soft)}
+.chip{font-size:12px;border-radius:99px;padding:3px 10px;background:#F3F3F3;color:var(--ink2);white-space:nowrap}
+.chip.h{background:var(--honey);color:#fff}
+.chip.g{background:var(--green-soft);color:var(--green)}
+.srcs{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+/* table compare */
+.cmp{display:grid;grid-template-columns:auto 1fr 1fr;gap:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.cmp div{padding:18px 22px;border-top:1px solid var(--line);font-size:clamp(15px,1.3vw,19px);color:var(--ink2)}
+.cmp .h{border-top:0;font-weight:600;color:var(--ink);background:var(--list)}
+.cmp .new{background:var(--honey-soft);color:var(--ink)}
+.cmp .h.new{background:var(--honey);color:var(--ink)}
+.cmp .k{font:500 12px/1.4 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);display:flex;align-items:center}
+/* agents list */
+.agents{display:grid;gap:10px}
+.agent{display:grid;grid-template-columns:34px 1fr auto;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:#fff}
+.agent .id{width:34px;height:34px;border-radius:10px;background:var(--honey-soft);color:var(--honey-d);display:grid;place-items:center;font-weight:600}
+.agent b{font-weight:600;display:block;font-size:17px}
+.agent small{color:var(--mute);font-size:14px}
+svg.fig{width:100%;height:auto;display:block;overflow:visible}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 1.6s ease-out infinite}
+@keyframes pulse{0%{opacity:.6;transform:scale(1)}100%{opacity:0;transform:scale(2.2)}}
+.flow{stroke-dasharray:4 6;animation:flow 1.2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-20}}
+/* nav */
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;padding:18px 8vw;font-size:13px;color:var(--mute);z-index:5}
+.bar .dots{display:flex;gap:6px}
+.bar .dots button{width:22px;height:4px;border-radius:2px;border:0;background:var(--faint);padding:0;cursor:pointer;transition:background 150ms ease-out}
+.bar .dots button.on{background:var(--ink)}
+.bar .nav button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer;margin-left:6px;transition:transform 120ms ease-out}
+.bar .nav button:active{transform:scale(.97)}
+.big{font-size:clamp(56px,8vw,120px);font-weight:500;letter-spacing:-0.05em;line-height:1;color:var(--ink)}
+.big.h{color:var(--honey-d)}
+.stat small{display:block;color:var(--mute);font-size:16px;margin-top:8px;letter-spacing:0}
+@media (max-width:900px){.two{grid-template-columns:1fr;gap:32px}.slide{padding:5vh 6vw 12vh;overflow:auto;align-content:start}}
+@media (prefers-reduced-motion:reduce){.slide,.slide.on{transform:none;transition:opacity 200ms ease}.pulse,.flow,.cursor{animation:none}}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<!-- 1 -->
+<section class="slide">
+  <div class="in">
+    <div class="logo"><svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F9C846"/><stop offset="1" stop-color="#E89A0C"/></linearGradient></defs><path d="M50 0 L93.3 25 L93.3 75 L50 100 L6.7 75 L6.7 25 Z" fill="url(#hg)"/><path d="M27 40 L38 63 L50 43 L62 63 L73 40" fill="none" stroke="#fff" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/></svg>waggle</div>
+    <h1>One inbox for every decision your agents need</h1>
+    <p class="lead">When your agent needs a choice or a review, it asks you in Waggle and waits. Your answer goes straight back.</p>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">How we used to work</p>
+      <h2>Making software was expensive.</h2>
+      <p>So the work moved through specialists: product, design, engineering, QA.</p>
+      <p>Specs, tickets, wireframes and pull requests carry intent from one person to the next. AI changes the economics underneath.</p>
+    </div>
+    <div><svg class="afig afig-pipeline" role="img" aria-label="Product to design to engineering to QA, with a spec, a wireframe and a pull request between them" viewBox="-12 -12 684 584" font-family="Inter Tight, system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg"><g class="e" style="--i:0"><rect x="0" y="0" width="200" height="64" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="100" y="37.5176" font-size="16.72" text-anchor="middle" fill="#16181A">Product</text></g><text class="e" x="232" y="34.716" font-size="14.96" fill="#6b6b6b" font-style="italic" style="--i:0.3"><tspan x="232" dy="0">decided what should be built</tspan></text><path class="e ln" pathLength="1" d="M100 64L100 150" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:0.6"/><g class="e" style="--i:1"><path d="M89 93h15l7 7v21h-22z" fill="#fff" stroke="#16181A"/><path d="M104 93v7h7" fill="none" stroke="#16181A"/><text x="124" y="112" font-size="14.08" font-style="italic" fill="#6b6b6b">spec</text></g><g class="e" style="--i:1.6"><rect x="0" y="150" width="200" height="64" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="100" y="187.5176" font-size="16.72" text-anchor="middle" fill="#16181A">Design</text></g><text class="e" x="232" y="184.716" font-size="14.96" fill="#6b6b6b" font-style="italic" style="--i:1.9000000000000001"><tspan x="232" dy="0">translated that into an experience</tspan></text><path class="e ln" pathLength="1" d="M100 214L100 300" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:2.2"/><g class="e" style="--i:2.6"><path d="M89 243h15l7 7v21h-22z" fill="#fff" stroke="#16181A"/><path d="M104 243v7h7" fill="none" stroke="#16181A"/><text x="124" y="262" font-size="14.08" font-style="italic" fill="#6b6b6b">wireframe</text></g><g class="e" style="--i:3.2"><rect x="0" y="300" width="200" height="64" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="100" y="337.5176" font-size="16.72" text-anchor="middle" fill="#16181A">Engineering</text></g><text class="e" x="232" y="334.716" font-size="14.96" fill="#6b6b6b" font-style="italic" style="--i:3.5"><tspan x="232" dy="0">turned it into software</tspan></text><path class="e ln" pathLength="1" d="M100 364L100 450" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:3.8000000000000003"/><g class="e" style="--i:4.2"><path d="M89 393h15l7 7v21h-22z" fill="#fff" stroke="#16181A"/><path d="M104 393v7h7" fill="none" stroke="#16181A"/><text x="124" y="412" font-size="14.08" font-style="italic" fill="#6b6b6b">pull request</text></g><g class="e" style="--i:4.800000000000001"><rect x="0" y="450" width="200" height="64" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="100" y="487.5176" font-size="16.72" text-anchor="middle" fill="#16181A">QA</text></g><text class="e" x="232" y="484.716" font-size="14.96" fill="#6b6b6b" font-style="italic" style="--i:5.1000000000000005"><tspan x="232" dy="0">made sure it worked</tspan></text></svg></div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Roles get wider, not meaningless</p>
+      <h2>Nobody's job goes away. Everyone's range gets wider.</h2>
+      <p>A designer brings something you can click. An engineer tries three interface directions first. Building is not judging, so deep expertise gets more valuable.</p>
+      <p>Specialists stop being steps every piece of work must cross. You pull them in where their judgement matters most.</p>
+    </div>
+    <div><svg class="afig afig-pulled" role="img" aria-label="The work moves attempt after attempt, and people are pulled in at the moments where their judgement matters" viewBox="-12 -12 684 404" font-family="Inter Tight, system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg"><path class="e ln" pathLength="1" d="M0 164.6L60 245.5L120 160.3L180 247.4L240 151.9L300 229.7L360 172.1L420 255.1L480 163.9L540 235.2L600 139.6L660 243" fill="none" stroke="#d9d9d9" stroke-width="1" style="--i:0"/><path class="e ln" pathLength="1" d="M0 158.3L73.3 235.4L146.7 146.6L220 232.6L293.3 150.7L366.7 243.2L440 167.9L513.3 248.3L586.7 168.7L660 245.6" fill="none" stroke="#d9d9d9" stroke-width="1" style="--i:0.6"/><path class="e ln" pathLength="1" d="M0 165.3L50.8 237.6L101.5 152.5L152.3 235.1L203.1 163.8L253.8 238.4L304.6 172.5L355.4 236.3L406.2 160.5L456.9 243.9L507.7 175L558.5 230.7L609.2 175.1L660 244.4" fill="none" stroke="#d9d9d9" stroke-width="1" style="--i:1.2"/><path class="e ln" pathLength="1" d="M0 200L110 150L190 235L300 165L390 230L500 170L570 215L660 200" fill="none" stroke="#16181A" stroke-width="1.6" stroke-linejoin="round" style="--i:2.2"/><g class="e" style="--i:4"><rect x="55" y="8" width="110" height="48" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="110" y="36.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Engineering</text></g><path class="e ln" pathLength="1" d="M110 56L110 150" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:4.4"/><polygon class="e" points="110.0,136.8 121.4,143.4 121.4,156.6 110.0,163.2 98.6,156.6 98.6,143.4" fill="#F2B01E" style="--i:4.8"/><g class="e" style="--i:4.9"><rect x="135" y="306" width="110" height="48" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="190" y="334.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Design</text></g><path class="e ln" pathLength="1" d="M190 306L190 235" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:5.300000000000001"/><polygon class="e" points="190.0,221.8 201.4,228.4 201.4,241.6 190.0,248.2 178.6,241.6 178.6,228.4" fill="#F2B01E" style="--i:5.7"/><g class="e" style="--i:5.8"><rect x="245" y="8" width="110" height="48" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="300" y="36.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Product</text></g><path class="e ln" pathLength="1" d="M300 56L300 165" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:6.2"/><polygon class="e" points="300.0,151.8 311.4,158.4 311.4,171.6 300.0,178.2 288.6,171.6 288.6,158.4" fill="#F2B01E" style="--i:6.6"/><g class="e" style="--i:6.7"><rect x="445" y="8" width="110" height="48" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="500" y="36.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Design</text></g><path class="e ln" pathLength="1" d="M500 56L500 170" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:7.1000000000000005"/><polygon class="e" points="500.0,156.8 511.4,163.4 511.4,176.6 500.0,183.2 488.6,176.6 488.6,163.4" fill="#F2B01E" style="--i:7.5"/><g class="e" style="--i:7.6"><rect x="515" y="306" width="110" height="48" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="570" y="334.9368" font-size="14.96" text-anchor="middle" fill="#16181A">QA</text></g><path class="e ln" pathLength="1" d="M570 306L570 215" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:8"/><polygon class="e" points="570.0,201.8 581.4,208.4 581.4,221.6 570.0,228.2 558.6,221.6 558.6,208.4" fill="#F2B01E" style="--i:8.4"/><text class="e" x="0" y="370.716" font-size="14.96" fill="#6b6b6b" style="--i:0"><tspan x="0" dy="0">the work, attempt after attempt</tspan></text><text class="e" x="660" y="370.716" font-size="14.96" fill="#16181A" font-style="italic" text-anchor="end" style="--i:10"><tspan x="660" dy="0">pulled in at the moments where their judgment matters</tspan></text></svg></div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Exploration is cheap · 1/3</p>
+      <h2>Try five versions, not the first one that works.</h2>
+      <p>When producing software gets cheap, you can explore more: five implementations instead of the first one.</p>
+      <p>Vibe coding stops at the first thing that works. Professional work builds the alternatives and compares them before it commits.</p>
+    </div>
+    <div><svg class="afig afig-idea" role="img" aria-label="One idea branches into options A to E" viewBox="-12 -12 684 444" font-family="Inter Tight, system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg"><g class="e" style="--i:0"><rect x="0" y="180" width="150" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="75" y="214.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Idea</text></g><path class="e ln" pathLength="1" d="M150 210L330 50" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:1"/><g class="e" style="--i:2"><rect x="330" y="20" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="415" y="54.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option A</text></g><path class="e ln" pathLength="1" d="M150 210L330 130" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:1.6"/><g class="e" style="--i:2.6"><rect x="330" y="100" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="415" y="134.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option B</text></g><path class="e ln" pathLength="1" d="M150 210L330 210" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:2.2"/><g class="e" style="--i:3.2"><rect x="330" y="180" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="415" y="214.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option C</text></g><path class="e ln" pathLength="1" d="M150 210L330 290" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:2.8"/><g class="e" style="--i:3.8"><rect x="330" y="260" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="415" y="294.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option D</text></g><path class="e ln" pathLength="1" d="M150 210L330 370" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:3.4"/><g class="e" style="--i:4.4"><rect x="330" y="340" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="415" y="374.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option E</text></g></svg></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Exploration is cheap · 2/3</p>
+      <h2>Five options on a teammate is a slop grenade.</h2>
+      <p>The lazy version: drop all five options on a teammate and ask them to figure it out.</p>
+      <p>That moves the cost from you to them. At Shopify, Tobi Lütke says, they call these slop grenades.</p>
+    </div>
+    <div><svg class="afig afig-slop" role="img" aria-label="Five options thrown at a teammate: a slop grenade" viewBox="-12 -12 684 444" font-family="Inter Tight, system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg"><g transform="rotate(-3 85 50)"><g class="e" style="--i:0"><rect x="0" y="20" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="85" y="54.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option A</text></g></g><path class="e ln" pathLength="1" d="M170 50L522 182" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:2.5"/><g transform="rotate(2 85 130)"><g class="e" style="--i:0.4"><rect x="0" y="100" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="85" y="134.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option B</text></g></g><path class="e ln" pathLength="1" d="M170 130L522 196" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:2.8"/><g transform="rotate(-1 85 210)"><g class="e" style="--i:0.8"><rect x="0" y="180" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="85" y="214.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option C</text></g></g><path class="e ln" pathLength="1" d="M170 210L522 210" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:3.1"/><g transform="rotate(3 85 290)"><g class="e" style="--i:1.2000000000000002"><rect x="0" y="260" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="85" y="294.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option D</text></g></g><path class="e ln" pathLength="1" d="M170 290L522 224" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:3.4"/><g transform="rotate(-2 85 370)"><g class="e" style="--i:1.6"><rect x="0" y="340" width="170" height="60" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="85" y="374.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option E</text></g></g><path class="e ln" pathLength="1" d="M170 370L522 238" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:3.7"/><g class="e" style="--i:4.6"><circle class="tm" cx="580" cy="210" r="60" fill="#fff" stroke="#16181A"/></g><text class="e" x="580" y="208.716" font-size="14.96" fill="#16181A" text-anchor="middle" style="--i:4.6"><tspan x="580" dy="0">teammate</tspan></text><g class="e burst" style="--i:7"><path d="M648.0 210.0L678.0 210.0" stroke="#16181A" stroke-width="1.2"/><path d="M640.0 241.9L655.9 250.4" stroke="#16181A" stroke-width="1.2"/><path d="M613.0 269.5L624.6 290.5" stroke="#16181A" stroke-width="1.2"/><path d="M580.0 278.0L580.0 308.0" stroke="#16181A" stroke-width="1.2"/><path d="M548.1 270.0L539.6 285.9" stroke="#16181A" stroke-width="1.2"/><path d="M522.3 246.0L502.0 258.8" stroke="#16181A" stroke-width="1.2"/><path d="M526.4 168.1L502.8 149.7" stroke="#16181A" stroke-width="1.2"/><path d="M549.1 149.4L541.0 133.4" stroke="#16181A" stroke-width="1.2"/><path d="M580.0 142.0L580.0 118.0" stroke="#16181A" stroke-width="1.2"/><path d="M615.0 151.7L630.5 126.0" stroke="#16181A" stroke-width="1.2"/><path d="M640.0 178.1L655.9 169.6" stroke="#16181A" stroke-width="1.2"/></g><g class="e frag" style="--i:7.2;--dx:-90.2px;--dy:-32.8px"><rect x="695.3" y="250.8" width="10" height="6" fill="#fff" stroke="#6b6b6b" transform="rotate(34 700.3 253.8)"/></g><g class="e frag" style="--i:7.28;--dx:-21.7px;--dy:-81.1px"><rect x="604.0" y="315.2" width="10" height="6" fill="#fff" stroke="#6b6b6b" transform="rotate(37.5 609.0 318.2)"/></g><g class="e frag" style="--i:7.36;--dx:71.2px;--dy:-59.8px"><rect x="480.0" y="286.7" width="10" height="6" fill="#fff" stroke="#6b6b6b" transform="rotate(58 485.0 289.7)"/></g><g class="e frag" style="--i:7.44;--dx:81.8px;--dy:29.8px"><rect x="466.0" y="167.3" width="10" height="6" fill="#fff" stroke="#6b6b6b" transform="rotate(70 471.0 170.3)"/></g><g class="e frag" style="--i:7.5200000000000005;--dx:25.2px;--dy:94.2px"><rect x="541.4" y="81.4" width="10" height="6" fill="#fff" stroke="#6b6b6b" transform="rotate(73.5 546.4 84.4)"/></g><g class="e frag" style="--i:7.6000000000000005;--dx:-63.6px;--dy:63.6px"><rect x="659.9" y="122.1" width="10" height="6" fill="#fff" stroke="#6b6b6b" transform="rotate(85.5 664.9 125.1)"/></g><g class="e frag" style="--i:7.68;--dx:-99.0px;--dy:17.5px"><rect x="707.0" y="183.7" width="10" height="6" fill="#fff" stroke="#6b6b6b" transform="rotate(55 712.0 186.7)"/></g><g class="e frag" style="--i:7.76;--dx:27.2px;--dy:-101.4px"><rect x="538.8" y="342.2" width="10" height="6" fill="#fff" stroke="#6b6b6b" transform="rotate(88.5 543.8 345.2)"/></g><text class="e" x="580" y="369.952" font-size="21.12" fill="#16181A" font-style="italic" text-anchor="middle" style="--i:8"><tspan x="580" dy="0">slop grenade</tspan></text></svg></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Exploration is cheap · 3/3</p>
+      <h2>Absorb the exploration. Send a recommendation, as a question.</h2>
+      <p>Let agents scout and compare. Drop the weak options. Bring in someone else's judgement only where it helps.</p>
+      <p>A prototype that looks finished closes the conversation. A question keeps it open.</p>
+    </div>
+    <div><svg class="afig afig-rec" role="img" aria-label="Options A, B, D and E struck out. Option C sent to a teammate as a question" viewBox="-12 -12 684 444" font-family="Inter Tight, system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg"><g class="e" style="--i:0"><rect x="0" y="20" width="170" height="60" fill="#fff" stroke="#d9d9d9" stroke-width="1"/><text x="85" y="54.9368" font-size="14.96" text-anchor="middle" fill="#b5b5b5" text-decoration="line-through">Option A</text></g><g class="e" style="--i:0.3"><rect x="0" y="100" width="170" height="60" fill="#fff" stroke="#d9d9d9" stroke-width="1"/><text x="85" y="134.9368" font-size="14.96" text-anchor="middle" fill="#b5b5b5" text-decoration="line-through">Option B</text></g><g class="e" style="--i:0"><rect x="0" y="180" width="170" height="60" fill="#fff" stroke="#18A058" stroke-width="1"/><text x="85" y="214.9368" font-size="14.96" text-anchor="middle" fill="#16181A">Option C</text></g><g class="e" style="--i:0.8999999999999999"><rect x="0" y="260" width="170" height="60" fill="#fff" stroke="#d9d9d9" stroke-width="1"/><text x="85" y="294.9368" font-size="14.96" text-anchor="middle" fill="#b5b5b5" text-decoration="line-through">Option D</text></g><g class="e" style="--i:1.2"><rect x="0" y="340" width="170" height="60" fill="#fff" stroke="#d9d9d9" stroke-width="1"/><text x="85" y="374.9368" font-size="14.96" text-anchor="middle" fill="#b5b5b5" text-decoration="line-through">Option E</text></g><path class="e ln" pathLength="1" d="M170 210L300 210" fill="none" stroke="#16181A" stroke-width="1" style="--i:2"/><g class="e" style="--i:3"><rect x="300" y="170" width="170" height="80" fill="#fff" stroke="#18A058" stroke-width="1"/><text x="385" y="216.9696" font-size="21.12" text-anchor="middle" fill="#16181A" font-style="italic">Option C?</text></g><text class="e" x="385" y="276.716" font-size="14.96" fill="#6b6b6b" font-style="italic" text-anchor="middle" style="--i:4"><tspan x="385" dy="0">a recommendation, sent as a question</tspan></text><path class="e ln" pathLength="1" d="M470 210L602 210" fill="none" stroke="#16181A" stroke-width="1" style="--i:5"/><circle class="e" cx="612" cy="210" r="10" fill="#16181A" stroke="#16181A" stroke-width="1" style="--i:6"/><text class="e" x="612" y="242.716" font-size="14.96" fill="#16181A" text-anchor="middle" style="--i:6"><tspan x="612" dy="0">teammate</tspan></text></svg></div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Judgment is the scarce part · 1/2</p>
+      <h2>The agent sees only what is in its session.</h2>
+      <p>Someone still has to decide which direction is better. That part did not get cheaper. Agents are great at producing options; choosing between them is a different skill.</p>
+      <p>So agents explore, build and prepare the decision. A person who knows the product, and answers for the result, makes it.</p>
+    </div>
+    <div><svg class="afig afig-session" role="img" aria-label="The agent works inside its session: your docs, instructions and the code" viewBox="-12 -12 684 464" font-family="Inter Tight, system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg"><circle class="e" cx="330" cy="210" r="186" fill="none" stroke="#16181A" style="--i:0"/><g class="e" style="--i:0.5"><rect x="187.7" y="74" width="84.60000000000001" height="26" fill="#f3f3f3"/><text x="230" y="92" font-size="13.2" text-anchor="middle" fill="#6b6b6b">your docs</text></g><path class="e ln" pathLength="1" d="M230 100L330 138" fill="none" stroke="#d9d9d9" stroke-width="1" style="--i:1.3"/><g class="e" style="--i:0.75"><rect x="276.6" y="74" width="106.80000000000001" height="26" fill="#f3f3f3"/><text x="330" y="92" font-size="13.2" text-anchor="middle" fill="#6b6b6b">instructions</text></g><path class="e ln" pathLength="1" d="M330 100L330 138" fill="none" stroke="#d9d9d9" stroke-width="1" style="--i:1.3"/><g class="e" style="--i:1"><rect x="391.4" y="74" width="77.2" height="26" fill="#f3f3f3"/><text x="430" y="92" font-size="13.2" text-anchor="middle" fill="#6b6b6b">the code</text></g><path class="e ln" pathLength="1" d="M430 100L330 138" fill="none" stroke="#d9d9d9" stroke-width="1" style="--i:1.3"/><g class="e" style="--i:1.6"><g transform="translate(330 148) scale(1.88,1.88)"><g class="bee"><ellipse class="wing" cx="-1" cy="-6" rx="4.5" ry="3.2" fill="#fff" stroke="#6b6b6b" stroke-width=".8"/><ellipse class="wing w2" cx="4" cy="-5.5" rx="4" ry="2.8" fill="#fff" stroke="#6b6b6b" stroke-width=".8"/><ellipse cx="1" cy="0" rx="7.5" ry="5" fill="#F2B01E" stroke="#16181A"/><path d="M-1.5 -4.4V4.4M2.5 -4.6V4.6" stroke="#16181A" stroke-width="1.6"/><circle cx="-7" cy="0" r="2.8" fill="#16181A"/></g></g></g><text class="e" x="356" y="149.22" font-size="13.2" fill="#6b6b6b" style="--i:1.6"><tspan x="356" dy="0">agent</tspan></text><path class="e ln" pathLength="1" d="M330 158L236 212" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:2.2"/><g class="e" style="--i:2.5"><rect x="214" y="212" width="44" height="30" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="236" y="231.6464" font-size="14.08" text-anchor="middle" fill="#16181A">A</text></g><path class="e ln" pathLength="1" d="M236 242L330 292" fill="none" stroke="#d9d9d9" stroke-dasharray="1" style="--i:4"/><path class="e ln" pathLength="1" d="M330 158L296 212" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:2.4000000000000004"/><g class="e" style="--i:2.7"><rect x="274" y="212" width="44" height="30" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="296" y="231.6464" font-size="14.08" text-anchor="middle" fill="#16181A">B</text></g><path class="e ln" pathLength="1" d="M296 242L330 292" fill="none" stroke="#d9d9d9" stroke-dasharray="1" style="--i:4.15"/><path class="e ln" pathLength="1" d="M330 158L364 212" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:2.6"/><g class="e" style="--i:2.9"><rect x="342" y="212" width="44" height="30" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="364" y="231.6464" font-size="14.08" text-anchor="middle" fill="#16181A">C</text></g><path class="e ln" pathLength="1" d="M364 242L330 292" fill="none" stroke="#d9d9d9" stroke-dasharray="1" style="--i:4.3"/><path class="e ln" pathLength="1" d="M330 158L424 212" fill="none" stroke="#6b6b6b" stroke-width="1" style="--i:2.8000000000000003"/><g class="e" style="--i:3.1"><rect x="402" y="212" width="44" height="30" fill="#fff" stroke="#6b6b6b" stroke-width="1"/><text x="424" y="231.6464" font-size="14.08" text-anchor="middle" fill="#16181A">D</text></g><path class="e ln" pathLength="1" d="M424 242L330 292" fill="none" stroke="#d9d9d9" stroke-dasharray="1" style="--i:4.45"/><g class="e" style="--i:4.8"><polygon points="330.0,289.0 343.0,296.5 343.0,311.5 330.0,319.0 317.0,311.5 317.0,296.5" fill="#fff" stroke="#C98A00" stroke-width="1.5"/><text x="330" y="309" font-size="11.44" text-anchor="middle" fill="#C98A00">?</text></g><text class="e" x="330" y="337.22" font-size="13.2" fill="#C98A00" font-style="italic" text-anchor="middle" style="--i:5"><tspan x="330" dy="0">which one?</tspan></text><text class="e" x="330" y="428.716" font-size="14.96" fill="#16181A" font-style="italic" text-anchor="middle" style="--i:5.6"><tspan x="330" dy="0">fast at options, blind outside its session</tspan></text></svg><p class="figcap">What it misses: the tech debt from three months ago, the user who complained, taste.</p></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Judgment is the scarce part · 2/2</p>
+      <h2>Most decisions you settle alone. The rest is where you collaborate.</h2>
+      <p>With agents, many choices no longer need a colleague. That is where much of the speed comes from.</p>
+      <p>The few that still need another person are where collaboration happens now. The decision itself becomes the unit of collaboration.</p>
+    </div>
+    <div><svg class="afig afig-auto" role="img" aria-label="Five agents make most choices alone. Three choices need a person and go to one inbox." viewBox="0 0 680 350" font-family="Inter Tight, system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg"><text class="e" style="--i:0" x="0" y="46" font-size="18" fill="#4A4C50">Agent A</text><circle class="e" style="--i:0.0" cx="100" cy="40" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:0.5" cx="126" cy="40" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:1.0" cx="152" cy="40" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:1.5" cx="178" cy="40" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:2.0" cx="204" cy="40" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:2.5" cx="230" cy="40" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:3.0" cx="256" cy="40" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:3.5" cx="282" cy="40" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:4.0" cx="308" cy="40" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:4.5" cx="334" cy="40" r="5.5" fill="#CFCFCF"/><text class="e" style="--i:1" x="0" y="101" font-size="18" fill="#4A4C50">Agent B</text><circle class="e" style="--i:1.0" cx="100" cy="95" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:1.5" cx="126" cy="95" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:2.0" cx="152" cy="95" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:2.5" cx="178" cy="95" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:3.0" cx="204" cy="95" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:3.5" cx="230" cy="95" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:4.0" cx="256" cy="95" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:4.5" cx="282" cy="95" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:5.0" cx="308" cy="95" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:5.5" cx="334" cy="95" r="5.5" fill="#CFCFCF"/><text class="e" style="--i:2" x="0" y="156" font-size="18" fill="#4A4C50">Agent C</text><circle class="e" style="--i:2.0" cx="100" cy="150" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:2.5" cx="126" cy="150" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:3.0" cx="152" cy="150" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:3.5" cx="178" cy="150" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:4.0" cx="204" cy="150" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:4.5" cx="230" cy="150" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:5.0" cx="256" cy="150" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:5.5" cx="282" cy="150" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:6.0" cx="308" cy="150" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:6.5" cx="334" cy="150" r="5.5" fill="#CFCFCF"/><text class="e" style="--i:3" x="0" y="211" font-size="18" fill="#4A4C50">Agent D</text><circle class="e" style="--i:3.0" cx="100" cy="205" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:3.5" cx="126" cy="205" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:4.0" cx="152" cy="205" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:4.5" cx="178" cy="205" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:5.0" cx="204" cy="205" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:5.5" cx="230" cy="205" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:6.0" cx="256" cy="205" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:6.5" cx="282" cy="205" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:7.0" cx="308" cy="205" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:7.5" cx="334" cy="205" r="5.5" fill="#CFCFCF"/><text class="e" style="--i:4" x="0" y="266" font-size="18" fill="#4A4C50">Agent E</text><circle class="e" style="--i:4.0" cx="100" cy="260" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:4.5" cx="126" cy="260" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:5.0" cx="152" cy="260" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:5.5" cx="178" cy="260" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:6.0" cx="204" cy="260" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:6.5" cx="230" cy="260" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:7.0" cx="256" cy="260" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:7.5" cx="282" cy="260" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:8.0" cx="308" cy="260" r="5.5" fill="#CFCFCF"/><circle class="e" style="--i:8.5" cx="334" cy="260" r="5.5" fill="#CFCFCF"/><path class="ln" pathLength="1" style="--i:9" d="M368,40 C438,40 430,150 500,150" fill="none" stroke="#E89A0C" stroke-width="2.5"/><circle class="e" style="--i:8" cx="368" cy="40" r="9" fill="#F2B01E"/><path class="ln" pathLength="1" style="--i:10" d="M368,150 C438,150 430,150 500,150" fill="none" stroke="#E89A0C" stroke-width="2.5"/><circle class="e" style="--i:9" cx="368" cy="150" r="9" fill="#F2B01E"/><path class="ln" pathLength="1" style="--i:11" d="M368,260 C438,260 430,150 500,150" fill="none" stroke="#E89A0C" stroke-width="2.5"/><circle class="e" style="--i:10" cx="368" cy="260" r="9" fill="#F2B01E"/><g class="e" style="--i:12"><rect x="500" y="92" width="176" height="116" rx="16" fill="#FDF4DA" stroke="#F2B01E" stroke-width="2"/><text x="588" y="134" text-anchor="middle" font-size="19" font-weight="600" fill="#16181A">Your inbox</text><text x="588" y="182" text-anchor="middle" font-size="40" font-weight="600" fill="#16181A">3</text></g><g class="e" style="--i:14" font-size="17" fill="#4A4C50"><circle cx="106" cy="320" r="5.5" fill="#CFCFCF"/><text x="120" y="326">decided by the agent alone</text><circle cx="350" cy="320" r="8" fill="#F2B01E"/><text x="366" y="326">needs you</text></g></svg></div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Artifacts become communication</p>
+      <h2>Pick the medium by how fast it is understood.</h2>
+      <p>If the decision is what travels, the artifacts have one job: make it fast to understand. A prototype can live for half an hour, help three people see a trade-off, and be thrown away.</p>
+      <p>The same idea can reach a founder as a summary, a designer as a visual, an engineer as edge cases. Minimize time-to-understanding, not time-to-send.</p>
+    </div>
+    <div><svg class="afig afig-media" role="img" aria-label="One choice shown as prose, a diagram, an interactive page and a video" viewBox="-12 -12 684 404" font-family="Inter Tight, system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg"><g class="e" style="--i:0"><g class="tile" data-m="prose" role="button" tabindex="0" aria-label="Show the decision as prose"><g class="inner"><rect class="frame" x="0" y="30" width="150" height="110" fill="#fff"/><rect x="65" y="57" width="20" height="26" fill="none" stroke="#16181A"/><path d="M70 66h10M70 71h10M70 76h6" stroke="#16181A"/><text x="75" y="116" font-size="14.96" text-anchor="middle" fill="#16181A">prose</text></g></g></g><g class="e" style="--i:0.5"><g class="tile" data-m="diagram" role="button" tabindex="0" aria-label="Show the decision as diagram"><g class="inner"><rect class="frame" x="170" y="30" width="150" height="110" fill="#fff"/><path d="M237 64L245 77M253 64L245 77" stroke="#16181A"/><circle cx="237" cy="62" r="3.5" fill="#fff" stroke="#16181A"/><circle cx="253" cy="62" r="3.5" fill="#fff" stroke="#16181A"/><circle cx="245" cy="79" r="3.5" fill="#fff" stroke="#16181A"/><text x="245" y="116" font-size="14.96" text-anchor="middle" fill="#16181A">diagram</text></g></g></g><g class="e" style="--i:1"><g class="tile" data-m="interactive" role="button" tabindex="0" aria-label="Show the decision as interactive page"><g class="inner"><rect class="frame" x="340" y="30" width="150" height="110" fill="#fff"/><polygon points="409,60 409,78 414,73 418,81 421,79 417,72 423,72" fill="none" stroke="#16181A" stroke-linejoin="round"/><text x="415" y="116" font-size="14.96" text-anchor="middle" fill="#16181A">interactive page</text></g></g></g><g class="e" style="--i:1.5"><g class="tile" data-m="video" role="button" tabindex="0" aria-label="Show the decision as video"><g class="inner"><rect class="frame" x="510" y="30" width="150" height="110" fill="#fff"/><polygon points="579,61 579,79 594,70" fill="none" stroke="#16181A" stroke-linejoin="round"/><text x="585" y="116" font-size="14.96" text-anchor="middle" fill="#16181A">video</text></g></g></g><g class="pv" data-m="prose"><rect x="150" y="174" width="360" height="140" fill="#fff" stroke="#d9d9d9"/><rect x="172" y="194" width="300" height="5" fill="#d9d9d9"/><rect x="172" y="212" width="320" height="5" fill="#d9d9d9"/><rect x="172" y="230" width="280" height="5" fill="#d9d9d9"/><rect x="172" y="248" width="310" height="5" fill="#d9d9d9"/><rect x="172" y="266" width="250" height="5" fill="#d9d9d9"/><rect x="172" y="284" width="180" height="5" fill="#d9d9d9"/></g><g class="pv" data-m="diagram"><rect x="150" y="174" width="360" height="140" fill="#fff" stroke="#d9d9d9"/><rect x="180" y="196" width="120" height="36" fill="#fff" stroke="#6b6b6b"/><text x="240" y="219" font-size="13.2" text-anchor="middle" fill="#16181A">Signup first</text><rect x="360" y="196" width="120" height="36" fill="#fff" stroke="#18A058" stroke-width="1.5"/><text x="420" y="219" font-size="13.2" text-anchor="middle" fill="#18A058">Try first</text><path d="M240 232L330 280M420 232L330 280" stroke="#6b6b6b" fill="none"/><polygon points="330.0,269.0 339.5,274.5 339.5,285.5 330.0,291.0 320.5,285.5 320.5,274.5" fill="#F2B01E"/></g><g class="pv" data-m="interactive"><rect x="150" y="174" width="360" height="140" fill="#fff" stroke="#d9d9d9"/><rect x="150" y="174" width="360" height="18" fill="#f3f3f3"/><circle cx="162" cy="183" r="3" fill="#d9d9d9"/><circle cx="172" cy="183" r="3" fill="#d9d9d9"/><circle cx="182" cy="183" r="3" fill="#d9d9d9"/>
+    <g class="seg" data-v="signup" role="button" tabindex="0" aria-label="Show signup first"><rect class="segbg" x="200" y="202" width="130" height="24" fill="#16181A"/><text class="segtx" x="265" y="218" font-size="12.32" text-anchor="middle" fill="#fff">Signup first</text></g>
+    <g class="seg" data-v="try" role="button" tabindex="0" aria-label="Show try first"><rect class="segbg" x="330" y="202" width="130" height="24" fill="#fff" stroke="#d9d9d9"/><text class="segtx" x="395" y="218" font-size="12.32" text-anchor="middle" fill="#16181A">Try first</text></g>
+    <g class="mock-signup"><rect x="275" y="238" width="110" height="14" fill="#fff" stroke="#d9d9d9"/><rect x="275" y="258" width="110" height="14" fill="#fff" stroke="#d9d9d9"/><rect x="275" y="280" width="110" height="16" fill="#6b6b6b"/></g>
+    <g class="mock-try"><rect x="200" y="236" width="40" height="66" fill="#f3f3f3"/><rect x="250" y="236" width="100" height="30" fill="#f3f3f3"/><rect x="360" y="236" width="100" height="30" fill="#f3f3f3"/><rect x="250" y="272" width="210" height="30" fill="#f3f3f3"/><rect x="400" y="240" width="54" height="12" rx="6" fill="#fff" stroke="#18A058"/></g></g><g class="pv" data-m="video"><rect x="150" y="174" width="360" height="140" fill="#111"/><polygon points="318,226 318,262 348,244" fill="#fff"/><rect x="166" y="294" width="328" height="3" fill="#444"/><rect class="prog" x="166" y="294" width="328" height="3" fill="#F2B01E"/></g><text class="e" x="330" y="346.716" font-size="14.96" fill="#16181A" font-style="italic" text-anchor="middle" style="--i:4"><tspan x="330" dy="0">chosen by how well it communicates, not by what it costs to make</tspan></text></svg></div>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">What comes after the pull request? · 1/2</p>
+      <h2>Our tools hold the work, not the decision.</h2>
+      <p>A ticket holds a task, a Figma file a design, a pull request a code change. The reviewer has to rebuild what is being decided, what else was tried, and where their judgement is needed.</p>
+      <p>And the reviewers are now engineers, designers, founders and agents. Most of the humans will never open a diff.</p>
+    </div>
+    <div><svg class="afig afig-layers" role="img" aria-label="Ticket, Figma file and pull request on top. The decision underneath, left for the reviewer to reconstruct" viewBox="-12 -12 684 404" font-family="Inter Tight, system-ui, sans-serif" xmlns="http://www.w3.org/2000/svg"><g class="e" style="--i:0"><rect x="0" y="40" width="500" height="54" fill="#fff" stroke="#6b6b6b"/><text x="20" y="74" font-size="16.72" fill="#16181A">Ticket</text><text x="480" y="73" font-size="14.96" font-style="italic" fill="#6b6b6b" text-anchor="end">a task</text></g><g class="e" style="--i:0.6"><rect x="16" y="106" width="500" height="54" fill="#fff" stroke="#6b6b6b"/><text x="36" y="140" font-size="16.72" fill="#16181A">Figma file</text><text x="496" y="139" font-size="14.96" font-style="italic" fill="#6b6b6b" text-anchor="end">a design</text></g><g class="e" style="--i:1.2"><rect x="32" y="172" width="500" height="54" fill="#fff" stroke="#6b6b6b"/><text x="52" y="206" font-size="16.72" fill="#16181A">Pull request</text><text x="512" y="205" font-size="14.96" font-style="italic" fill="#6b6b6b" text-anchor="end">a code change</text></g><g class="e" style="--i:3"><rect x="48" y="270" width="500" height="64" fill="#f3f3f3"/><text x="68" y="308" font-size="16.72" font-style="italic" fill="#16181A">the decision</text><text x="528" y="312" font-size="26.4" fill="#C98A00" text-anchor="end">?</text></g><text class="e" x="48" y="358.716" font-size="14.96" fill="#6b6b6b" font-style="italic" style="--i:4"><tspan x="48" dy="0">underneath, left for the reviewer to reconstruct</tspan></text></svg></div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">What comes after the pull request? · 2/2</p>
+      <h2>A decision request asks if it's the right thing to build.</h2>
+      <p>A pull request asks if a change is correct. A decision request brings the question, the options built and clickable, the evidence, and a pick with why the others lost.</p>
+      <p>Built, not described. And the author can be an agent.</p>
+    </div>
+    <div class="ask">
+      <div class="meta"><span class="dot"></span> Needs you · onboarding · Claude Code</div>
+      <div class="q">Should new users try fieldnote before they make an account?</div>
+      <div class="opt">Account first <span>simple, most people leave at the form</span></div>
+      <div class="opt">Try first <span>value first, many never sign up</span></div>
+      <div class="opt rec">Try, then a soft save prompt <span class="chip h">Recommended</span></div>
+      <div class="srcs"><span class="chip g">✓ signup-dropoff.md</span><span class="chip g">✓ user-interviews.md</span><span class="chip">3 prototypes</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 11 -->
+<!-- 12 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker"><span class="live-dot"></span>Live demo · the app we build on today</p>
+      <h2>fieldnote: notes that survive the field.</h2>
+      <p>A small notes app for field researchers. Write offline, tag by place, find any observation in seconds. A landing page, a sign-up form, pricing, and a notes API.</p>
+      <p>It has the problems every product has: a leaky sign-up, a pricing page that promises "coming soon", and users asking for a feature the data model can't do yet.</p>
+      <p class="live-call"><b>Next, live:</b> 5 agents work on fieldnote at the same time. Every question they have comes to one Waggle inbox, and I answer them in front of you.</p>
+      <p style="font-size:14px;color:var(--mute)">Made up for this demo. All data and people are fake.</p>
+    </div>
+    <div>
+      <div class="ask" style="padding:20px 22px">
+        <div class="meta">Sign-up funnel · Sep to Nov</div>
+        <div style="display:grid;grid-template-columns:auto 1fr auto;gap:10px 14px;align-items:center;margin-top:14px;font-size:15px">
+          <span>Landing</span><span style="height:10px;border-radius:5px;background:var(--ink)"></span><b>100%</b>
+          <span>Opened the form</span><span style="height:10px;border-radius:5px;background:var(--ink);width:40%"></span><b>40%</b>
+          <span>Made an account</span><span style="height:10px;border-radius:5px;background:var(--red);width:14%"></span><b>14%</b>
+          <span>Wrote a note</span><span style="height:10px;border-radius:5px;background:var(--red);width:10.6%"></span><b>10.6%</b>
+        </div>
+      </div>
+      <ul class="clean" style="margin-top:22px">
+        <li>"I wanted to try it on one site visit before giving you my email." <small style="color:var(--mute)">· Ana, ecologist</small></li>
+        <li>"We'd pay for Team if three of us could edit the same notebook." <small style="color:var(--mute)">· Priya, team lead</small></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Live demo</p>
+      <h2>Five agents. One inbox.</h2>
+      <p>Each agent takes one fieldnote problem, works on its own, and asks only when it needs my judgement.</p>
+    </div>
+    <div class="agents">
+      <div class="agent"><span class="id">A</span><div><b>Which sign-up flow ships?</b><small>Clickable prototypes, sources, keep talking</small></div><span class="chip">prototype</span></div>
+      <div class="agent"><span class="id">B</span><div><b>Pick the pricing hero</b><small>Flip through screens, comment on one</small></div><span class="chip">screenshots</span></div>
+      <div class="agent"><span class="id">C</span><div><b>Review shared notebooks</b><small>Diagram and trade-offs, request changes</small></div><span class="chip">review</span></div>
+      <div class="agent"><span class="id">D</span><div><b>What only I know</b><small>Several questions, the agent's guesses</small></div><span class="chip">questions</span></div>
+      <div class="agent"><span class="id">E</span><div><b>Plan share by link</b><small>Rounds, then tick the scope</small></div><span class="chip">plan</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="slide">
+  <div class="in" style="text-align:center">
+    <h1 style="max-width:15em;margin:0 auto 28px">AI removes the scarcity of production. It changes what collaboration is for.</h1>
+    <p class="lead" style="margin:0 auto">Agents bring the context and the artifacts. You bring the judgement. Waggle keeps the decision.</p>
+    <div style="display:inline-flex;align-items:center;gap:22px;margin:40px auto 0;padding:16px 22px 16px 16px;border:1px solid var(--line);border-radius:16px;background:#fff;text-align:left">
+      <div style="padding:8px;background:#fff"><svg width="184" height="184" role="img" aria-label="QR code for waggle.so" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25" shape-rendering="crispEdges"><path stroke="#16181A" d="M0 0.5h7m2 0h2m2 0h1m1 0h1m2 0h7M0 1.5h1m5 0h1m4 0h6m1 0h1m5 0h1M0 2.5h1m1 0h3m1 0h1m1 0h1m1 0h1m2 0h1m2 0h1m1 0h1m1 0h3m1 0h1M0 3.5h1m1 0h3m1 0h1m1 0h2m4 0h1m3 0h1m1 0h3m1 0h1M0 4.5h1m1 0h3m1 0h1m1 0h2m1 0h1m4 0h1m1 0h1m1 0h3m1 0h1M0 5.5h1m5 0h1m1 0h1m3 0h1m2 0h2m1 0h1m5 0h1M0 6.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M8 7.5h2m1 0h1m2 0h1M0 8.5h1m1 0h5m2 0h2m4 0h2m1 0h5M0 9.5h6m2 0h2m1 0h1m1 0h2m1 0h1m2 0h1m3 0h1M0 10.5h2m1 0h1m1 0h2m1 0h2m1 0h1m1 0h3m2 0h4m1 0h2M0 11.5h1m3 0h1m2 0h1m3 0h3m2 0h4m4 0h1M2 12.5h3m1 0h1m2 0h1m2 0h1m1 0h1m2 0h4m1 0h3M0 13.5h2m1 0h2m2 0h3m9 0h1m1 0h1m1 0h1M0 14.5h1m1 0h5m1 0h2m1 0h2m2 0h7m1 0h2M0 15.5h1m2 0h3m4 0h2m2 0h4m1 0h2m3 0h1M0 16.5h1m1 0h1m1 0h1m1 0h6m3 0h6m1 0h1M8 17.5h1m1 0h1m1 0h5m3 0h2M0 18.5h7m2 0h2m2 0h2m1 0h1m1 0h1m1 0h1m1 0h3M0 19.5h1m5 0h1m1 0h2m2 0h2m2 0h1m3 0h2m1 0h2M0 20.5h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m1 0h1m1 0h1M0 21.5h1m1 0h3m1 0h1m1 0h3m4 0h1m1 0h2m1 0h5M0 22.5h1m1 0h3m1 0h1m1 0h1m2 0h2m3 0h1m4 0h2m1 0h1M0 23.5h1m5 0h1m3 0h2m2 0h8m2 0h1M0 24.5h7m1 0h1m2 0h1m5 0h1m1 0h6"/></svg>
+</div>
+      <div><div style="font-size:26px;font-weight:600;letter-spacing:-.02em;color:var(--ink)">waggle.so</div><div style="color:var(--mute);margin-top:6px">Free and open source, for Mac.<br>Scan to try it.</div></div>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<div class="bar">
+  <div class="dots" id="dots"></div>
+  <div class="nav"><span id="count"></span><button id="prev" aria-label="Previous slide">←</button><button id="next" aria-label="Next slide">→</button></div>
+</div>
+
+<script>
+const slides=[...document.querySelectorAll('.slide')], dots=document.getElementById('dots'), count=document.getElementById('count');
+let i=Math.min(Math.max(parseInt(location.hash.slice(1))-1||0,0),slides.length-1);
+slides.forEach((_,k)=>{const b=document.createElement('button');b.setAttribute('aria-label','Slide '+(k+1));b.onclick=()=>go(k);dots.appendChild(b)});
+function go(k){i=Math.max(0,Math.min(slides.length-1,k));
+  slides.forEach((s,n)=>s.classList.toggle('on',n===i));
+  [...dots.children].forEach((d,n)=>d.classList.toggle('on',n===i));
+  count.textContent=(i+1)+' / '+slides.length; history.replaceState(null,'','#'+(i+1));}
+document.getElementById('prev').onclick=()=>go(i-1);
+document.getElementById('next').onclick=()=>go(i+1);
+addEventListener('keydown',e=>{
+  if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();go(i+1)}
+  if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();go(i-1)}
+  if(e.key==='Home')go(0); if(e.key==='End')go(slides.length-1);
+  if(e.key==='f')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+});
+let x0=null;addEventListener('touchstart',e=>x0=e.touches[0].clientX,{passive:true});
+addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>50)go(i+(dx<0?1:-1));x0=null});
+go(i);
+</script>
+</body>
+</html>

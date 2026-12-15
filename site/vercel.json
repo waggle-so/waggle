@@ -14,6 +14,16 @@
       "source": "/the-product-team-after-ai/:path+",
       "destination": "/decision-requests/:path+",
       "permanent": true
+    },
+    {
+      "source": "/intro",
+      "destination": "/decision-requests/slides/",
+      "permanent": true
+    },
+    {
+      "source": "/intro/",
+      "destination": "/decision-requests/slides/",
+      "permanent": true
     }
   ]
 }
