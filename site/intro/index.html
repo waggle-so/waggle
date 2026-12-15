@@ -29,6 +29,10 @@ body{font:400 clamp(17px,1.5vw,22px)/1.5 "Inter Tight",system-ui,-apple-system,s
 .slide.on{opacity:1;pointer-events:auto;transform:none;transition:opacity 420ms var(--ease) 60ms,transform 520ms var(--ease) 60ms}
 .slide .in{max-width:1200px;width:100%;margin:0 auto}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:6vw;align-items:center}
+.live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:10px;vertical-align:1px;animation:livep 1.6s ease-in-out infinite}
+@keyframes livep{0%,100%{opacity:1}50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.live-dot{animation:none}}
+.live-call{background:var(--honey-soft);border-left:3px solid var(--honey-d);padding:12px 16px;border-radius:0 12px 12px 0;color:var(--ink)!important}
 .kicker{font:500 13px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--honey-d);margin:0 0 22px}
 h1{font-size:clamp(44px,6.4vw,92px);font-weight:500;line-height:1.02;letter-spacing:-0.04em;margin:0 0 24px;text-wrap:balance}
 h2{font-size:clamp(34px,4.2vw,62px);font-weight:500;line-height:1.06;letter-spacing:-0.035em;margin:0 0 24px;text-wrap:balance}
@@ -206,8 +210,8 @@ svg.fig{width:100%;height:auto;display:block;overflow:visible}
 <section class="slide">
   <div class="in">
     <p class="kicker">Planning</p>
-    <h2>Sprint planning was built for expensive software.</h2>
-    <p style="margin-bottom:28px">Two hours a week to plan two weeks made sense when a wrong task cost days. Now a task costs minutes. Building and looking beats planning ahead.</p>
+    <h2>Sprint planning was built for when software was expensive.</h2>
+    <p style="margin-bottom:28px">Now software is cheap: a task costs minutes. The expensive unit is the decision, and fetching the right context to make it.</p>
     <div class="cmp">
       <div class="h">Then</div><div class="h new">Now</div>
       <div>2 h planning meeting every week</div><div class="new">A few rounds with the agent, in minutes</div>
@@ -222,10 +226,11 @@ svg.fig{width:100%;height:auto;display:block;overflow:visible}
 <section class="slide">
   <div class="in two">
     <div>
-      <p class="kicker">Meet the sample app</p>
+      <p class="kicker"><span class="live-dot"></span>Live demo · the app we build on today</p>
       <h2>fieldnote: notes that survive the field.</h2>
       <p>A small notes app for field researchers. Write offline, tag by place, find any observation in seconds. A landing page, a sign-up form, pricing, and a notes API.</p>
       <p>It has the problems every product has: a leaky sign-up, a pricing page that promises "coming soon", and users asking for a feature the data model can't do yet.</p>
+      <p class="live-call"><b>Next, live:</b> 5 agents work on fieldnote at the same time. Every question they have comes to one Waggle inbox, and I answer them in front of you.</p>
       <p style="font-size:14px;color:var(--mute)">Made up for this demo. All data and people are fake.</p>
     </div>
     <div>
