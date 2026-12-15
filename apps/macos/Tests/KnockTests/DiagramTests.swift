@@ -105,6 +105,14 @@ struct DiagramPageTests {
         #expect(html.contains("maxWidth = \"none\""))
         #expect(html.contains("setAttribute(\"width\""))
     }
+
+    @Test func mermaidWrapperUsesOneFontForDrawingAndMeasuring() {
+        let html = DiagramPage.wrapperHTML(source: "sequenceDiagram\n  A->>B: hi", format: .mermaid)
+        // Sequence diagrams measure text with their own font settings. If they
+        // differ from the theme font, notes and labels overflow their boxes.
+        #expect(html.contains("fontFamily: font, themeVariables: { fontFamily: font }"))
+        #expect(html.contains("actorFontFamily: font, noteFontFamily: font, messageFontFamily: font"))
+    }
 }
 
 /// Guards HAIL-141's "Mermaid build bundled in the app resources" acceptance:
