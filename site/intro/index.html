@@ -62,11 +62,12 @@ ul.clean li b{color:var(--ink);font-weight:600}
 .chip.g{background:var(--green-soft);color:var(--green)}
 .srcs{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
 /* table compare */
-.cmp{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.cmp{display:grid;grid-template-columns:auto 1fr 1fr;gap:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .cmp div{padding:18px 22px;border-top:1px solid var(--line);font-size:clamp(15px,1.3vw,19px);color:var(--ink2)}
 .cmp .h{border-top:0;font-weight:600;color:var(--ink);background:var(--list)}
 .cmp .new{background:var(--honey-soft);color:var(--ink)}
-.cmp .h.new{background:var(--honey);color:#fff}
+.cmp .h.new{background:var(--honey);color:var(--ink)}
+.cmp .k{font:500 12px/1.4 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);display:flex;align-items:center}
 /* agents list */
 .agents{display:grid;gap:10px}
 .agent{display:grid;grid-template-columns:34px 1fr auto;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:#fff}
@@ -213,11 +214,11 @@ svg.fig{width:100%;height:auto;display:block;overflow:visible}
     <h2>Sprint planning was built for when software was expensive.</h2>
     <p style="margin-bottom:28px">Now software is cheap: a task costs minutes. The expensive unit is the decision, and fetching the right context to make it.</p>
     <div class="cmp">
-      <div class="h">Then</div><div class="h new">Now</div>
-      <div>2 h planning meeting every week</div><div class="new">A few rounds with the agent, in minutes</div>
-      <div>Tickets and estimates</div><div class="new">Options already built, you tick the scope</div>
-      <div>Specs that carry intent between people</div><div class="new">Decisions that keep the why</div>
-      <div>The board says what was planned</div><div class="new">The record says what was decided, and why</div>
+      <div class="h"></div><div class="h">Then</div><div class="h new">Now</div>
+      <div class="k">The expensive part</div><div>Building</div><div class="new">Deciding, with the right context</div>
+      <div class="k">What you avoid</div><div>A wrong task: days lost</div><div class="new">A wrong call, or an agent stuck waiting on you</div>
+      <div class="k">How you plan</div><div>2 h meeting every week, tickets, estimates</div><div class="new">Short plan rounds with the agent, then decide as questions come</div>
+      <div class="k">What's left after</div><div>A board of what was planned</div><div class="new">A record of what was decided, and why</div>
     </div>
   </div>
 </section>
