@@ -182,7 +182,15 @@ enum DiagramPage {
             document.title = "\(titleSentinel)";
           }
           if (typeof mermaid === "undefined") { fail(); return; }
-          mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+          // One font for drawing and for measuring. The neutral theme draws text in
+          // its own font while sequence diagrams size boxes with Open Sans, so notes
+          // and labels came out wider than their boxes and were clipped.
+          var font = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif';
+          mermaid.initialize({
+            startOnLoad: false, theme: "neutral", securityLevel: "strict",
+            fontFamily: font, themeVariables: { fontFamily: font },
+            sequence: { actorFontFamily: font, noteFontFamily: font, messageFontFamily: font }
+          });
           // mermaid.render resolves to { svg, bindFunctions }, not the SVG string.
           mermaid.render("knock-diagram-svg", source).then(function (result) {
             var container = document.getElementById("diagram");
