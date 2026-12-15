@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waggle · Intro</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<meta property="og:site_name" content="Waggle">
+<meta property="og:title" content="Waggle: the inbox for your agents' decisions">
+<meta property="og:description" content="Agents bring the context and the artifacts. You bring the judgement. Waggle keeps the decision.">
+<meta property="og:image" content="https://waggle.so/og.png">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#16181A; --ink2:#4A4C50; --mute:#6b6b6b; --line:#E6E6E6; --faint:#d9d9d9; --list:#FAFAFA;
+  --honey:#F2B01E; --honey-d:#C98A00; --honey-soft:#FDF4DA; --red:#E0352B; --green:#18A058; --green-soft:#E3F5EA;
+  --blue:#2B59F0; --blue-soft:#F2F5FE; --ease:cubic-bezier(0.23,1,0.32,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#fff;color:var(--ink);overflow:hidden}
+body{font:400 clamp(17px,1.5vw,22px)/1.5 "Inter Tight",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+.deck{position:relative;height:100svh}
+.slide{position:absolute;inset:0;display:grid;align-content:center;padding:6vh 8vw 10vh;opacity:0;pointer-events:none;
+  transform:translateY(10px);transition:opacity 220ms ease-out,transform 220ms ease-out}
+.slide.on{opacity:1;pointer-events:auto;transform:none;transition:opacity 420ms var(--ease) 60ms,transform 520ms var(--ease) 60ms}
+.slide .in{max-width:1200px;width:100%;margin:0 auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6vw;align-items:center}
+.kicker{font:500 13px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--honey-d);margin:0 0 22px}
+h1{font-size:clamp(44px,6.4vw,92px);font-weight:500;line-height:1.02;letter-spacing:-0.04em;margin:0 0 24px;text-wrap:balance}
+h2{font-size:clamp(34px,4.2vw,62px);font-weight:500;line-height:1.06;letter-spacing:-0.035em;margin:0 0 24px;text-wrap:balance}
+p{margin:0 0 .8em;color:var(--ink2);text-wrap:pretty;max-width:34em}
+.lead{font-size:clamp(20px,1.9vw,28px);color:var(--mute);letter-spacing:-0.015em;line-height:1.35}
+.quote{font-size:clamp(22px,2.2vw,32px);font-weight:500;letter-spacing:-0.02em;line-height:1.3;color:var(--ink);border-left:3px solid var(--honey);padding-left:22px;margin:28px 0 0}
+.quote small{display:block;font-size:15px;font-weight:400;color:var(--mute);margin-top:10px;letter-spacing:0}
+ul.clean{list-style:none;margin:0;padding:0}
+ul.clean li{padding:12px 0;border-top:1px solid var(--line);color:var(--ink2)}
+ul.clean li b{color:var(--ink);font-weight:600}
+.logo{display:inline-flex;align-items:center;gap:12px;font-size:28px;font-weight:500;letter-spacing:-0.035em;margin-bottom:56px}
+/* terminal */
+.term{background:#16181A;color:#E8E8E8;border-radius:14px;padding:26px 28px;font:15px/1.7 "JetBrains Mono",ui-monospace,monospace;box-shadow:0 20px 60px rgba(0,0,0,.12)}
+.term .dim{color:#8A8F94}
+.cursor{display:inline-block;width:9px;height:18px;background:#E8E8E8;vertical-align:-3px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+/* ask card */
+.ask{border:1px solid var(--line);border-radius:16px;padding:22px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.06)}
+.ask .q{font-size:21px;font-weight:600;letter-spacing:-0.02em;margin:6px 0 14px;line-height:1.25}
+.meta{font-size:13px;color:var(--mute);display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block}
+.opt{border:1px solid var(--line);border-radius:12px;padding:11px 14px;margin-top:8px;font-size:15px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.opt span{color:var(--mute);font-size:13px}
+.opt.rec{border-color:var(--honey);background:var(--honey-soft)}
+.chip{font-size:12px;border-radius:99px;padding:3px 10px;background:#F3F3F3;color:var(--ink2);white-space:nowrap}
+.chip.h{background:var(--honey);color:#fff}
+.chip.g{background:var(--green-soft);color:var(--green)}
+.srcs{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+/* table compare */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.cmp div{padding:18px 22px;border-top:1px solid var(--line);font-size:clamp(15px,1.3vw,19px);color:var(--ink2)}
+.cmp .h{border-top:0;font-weight:600;color:var(--ink);background:var(--list)}
+.cmp .new{background:var(--honey-soft);color:var(--ink)}
+.cmp .h.new{background:var(--honey);color:#fff}
+/* agents list */
+.agents{display:grid;gap:10px}
+.agent{display:grid;grid-template-columns:34px 1fr auto;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:#fff}
+.agent .id{width:34px;height:34px;border-radius:10px;background:var(--honey-soft);color:var(--honey-d);display:grid;place-items:center;font-weight:600}
+.agent b{font-weight:600;display:block;font-size:17px}
+.agent small{color:var(--mute);font-size:14px}
+svg.fig{width:100%;height:auto;display:block;overflow:visible}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 1.6s ease-out infinite}
+@keyframes pulse{0%{opacity:.6;transform:scale(1)}100%{opacity:0;transform:scale(2.2)}}
+.flow{stroke-dasharray:4 6;animation:flow 1.2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-20}}
+/* nav */
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;padding:18px 8vw;font-size:13px;color:var(--mute);z-index:5}
+.bar .dots{display:flex;gap:6px}
+.bar .dots button{width:22px;height:4px;border-radius:2px;border:0;background:var(--faint);padding:0;cursor:pointer;transition:background 150ms ease-out}
+.bar .dots button.on{background:var(--ink)}
+.bar .nav button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer;margin-left:6px;transition:transform 120ms ease-out}
+.bar .nav button:active{transform:scale(.97)}
+.big{font-size:clamp(56px,8vw,120px);font-weight:500;letter-spacing:-0.05em;line-height:1;color:var(--ink)}
+.big.h{color:var(--honey-d)}
+.stat small{display:block;color:var(--mute);font-size:16px;margin-top:8px;letter-spacing:0}
+@media (max-width:900px){.two{grid-template-columns:1fr;gap:32px}.slide{padding:5vh 6vw 12vh;overflow:auto;align-content:start}}
+@media (prefers-reduced-motion:reduce){.slide,.slide.on{transform:none;transition:opacity 200ms ease}.pulse,.flow,.cursor{animation:none}}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<!-- 1 -->
+<section class="slide">
+  <div class="in">
+    <div class="logo"><svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F9C846"/><stop offset="1" stop-color="#E89A0C"/></linearGradient></defs><path d="M50 0 L93.3 25 L93.3 75 L50 100 L6.7 75 L6.7 25 Z" fill="url(#hg)"/><path d="M27 40 L38 63 L50 43 L62 63 L73 40" fill="none" stroke="#fff" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/></svg>waggle</div>
+    <h1>The inbox for your agents' decisions.</h1>
+    <p class="lead">Agents bring the context and the artifacts. You bring the judgement. Waggle keeps the decision.</p>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">The shift</p>
+      <h2>Everyone is landing on an inbox.</h2>
+      <p>A year ago we chatted with one agent. Now we run five at once, in parallel, for hours.</p>
+      <p>Code got cheap. The bottleneck is a person deciding. So the human's screen turns into a queue of decisions.</p>
+    </div>
+    <svg class="fig" viewBox="0 0 520 360" aria-label="Five agents feed one inbox">
+      <g font-family="Inter Tight" font-size="15">
+        <g fill="#fff" stroke="#E6E6E6">
+          <rect x="0" y="10" width="150" height="46" rx="12"/><rect x="0" y="84" width="150" height="46" rx="12"/><rect x="0" y="158" width="150" height="46" rx="12"/><rect x="0" y="232" width="150" height="46" rx="12"/><rect x="0" y="306" width="150" height="46" rx="12"/>
+        </g>
+        <g fill="#2B59F0"><circle cx="24" cy="33" r="5"/><circle cx="24" cy="107" r="5"/><circle cx="24" cy="181" r="5"/><circle cx="24" cy="255" r="5"/><circle cx="24" cy="329" r="5"/></g>
+        <g fill="none" stroke="#2B59F0"><circle class="pulse" cx="24" cy="33" r="5"/><circle class="pulse" cx="24" cy="181" r="5" style="animation-delay:.5s"/><circle class="pulse" cx="24" cy="329" r="5" style="animation-delay:1s"/></g>
+        <g fill="#16181A"><text x="40" y="38">Sign-up</text><text x="40" y="112">Pricing</text><text x="40" y="186">Sync</text><text x="40" y="260">Beta email</text><text x="40" y="334">Planning</text></g>
+        <g fill="none" stroke="#d9d9d9" stroke-width="1.5" class="flow"><path d="M150 33 C240 33 250 180 330 180"/><path d="M150 107 C240 107 250 180 330 180"/><path d="M150 181 L330 180"/><path d="M150 255 C240 255 250 180 330 180"/><path d="M150 329 C240 329 250 180 330 180"/></g>
+        <rect x="330" y="90" width="190" height="180" rx="16" fill="#fff" stroke="#16181A" stroke-width="1.5"/>
+        <text x="352" y="122" font-weight="600" fill="#16181A">Needs you · 5</text>
+        <g fill="#FDF4DA"><rect x="350" y="138" width="150" height="26" rx="8"/><rect x="350" y="172" width="150" height="26" rx="8"/><rect x="350" y="206" width="150" height="26" rx="8"/></g>
+        <g fill="#E0352B"><circle cx="364" cy="151" r="4"/><circle cx="364" cy="185" r="4"/><circle cx="364" cy="219" r="4"/></g>
+        <g fill="#4A4C50" font-size="13"><text x="376" y="156">Which flow ships?</text><text x="376" y="190">Pick a hero</text><text x="376" y="224">Review the model</text></g>
+        <text x="352" y="254" font-size="13" fill="#6b6b6b">+ 2 more</text>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">The problem</p>
+      <h2>"A or B?" is not enough to decide.</h2>
+      <p>An inbox full of y/n prompts moves the cost of understanding from the agent to you. That's a slop grenade with a notification.</p>
+      <p>What lands in the inbox matters more than the inbox.</p>
+    </div>
+    <div class="term">
+      <div class="dim">● claude · fieldnote</div>
+      <div class="dim">I built three sign-up flows.</div>
+      <div>Should I use option A or B? (y/n) <span class="cursor"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Decision requests</p>
+      <h2>The decision is the unit of work.</h2>
+      <p>A pull request asks if a change is correct. A decision request asks if it's the right thing to build.</p>
+      <p>The question in one line, the options built and clickable, the evidence, the agent's pick and why the others lost.</p>
+    </div>
+    <div class="ask">
+      <div class="meta"><span class="dot"></span> Needs you · onboarding · Claude Code</div>
+      <div class="q">Should new users try fieldnote before they make an account?</div>
+      <div class="opt">Account first <span>simple, most people leave at the form</span></div>
+      <div class="opt">Try first <span>value first, many never sign up</span></div>
+      <div class="opt rec">Try, then a soft save prompt <span class="chip h">Recommended</span></div>
+      <div class="srcs"><span class="chip g">✓ signup-dropoff.md</span><span class="chip g">✓ user-interviews.md</span><span class="chip">3 prototypes</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Humans in the loop</p>
+      <h2>The agent sees only what is in its session.</h2>
+      <p>Agents explore, build and prepare the decision. A person who knows the product, and answers for the result, makes it.</p>
+      <p class="quote">Exploration is cheap. Attention is not.<small>waggle.so/decision-requests</small></p>
+    </div>
+    <ul class="clean">
+      <li><b>What the agent misses</b></li>
+      <li>The tech debt you discussed three months ago</li>
+      <li>The user who complained about exactly this screen</li>
+      <li>The deal sales promised last week</li>
+      <li>Taste, from years of shipping</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">The control plane</p>
+      <h2>More autonomy needs a place to weigh in.</h2>
+      <p>Agents run longer, in parallel, with fewer check-ins. Autonomy without a place to weigh in is how you lose a week to the wrong direction.</p>
+      <p>Each agent decides what it can alone, and escalates only what needs you. You triage decisions, not terminals.</p>
+    </div>
+    <div class="stat">
+      <div class="big">5 → 1</div><small>agents, one queue, across every repo</small>
+      <div style="height:28px"></div>
+      <div class="big h">0</div><small>meetings to get the answers they need</small>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="in">
+    <p class="kicker">Planning</p>
+    <h2>Sprint planning was built for expensive software.</h2>
+    <p style="margin-bottom:28px">Two hours a week to plan two weeks made sense when a wrong task cost days. Now a task costs minutes. Building and looking beats planning ahead.</p>
+    <div class="cmp">
+      <div class="h">Then</div><div class="h new">Now</div>
+      <div>2 h planning meeting every week</div><div class="new">A few rounds with the agent, in minutes</div>
+      <div>Tickets and estimates</div><div class="new">Options already built, you tick the scope</div>
+      <div>Specs that carry intent between people</div><div class="new">Decisions that keep the why</div>
+      <div>The board says what was planned</div><div class="new">The record says what was decided, and why</div>
+    </div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Meet the sample app</p>
+      <h2>fieldnote: notes that survive the field.</h2>
+      <p>A small notes app for field researchers. Write offline, tag by place, find any observation in seconds. A landing page, a sign-up form, pricing, and a notes API.</p>
+      <p>It has the problems every product has: a leaky sign-up, a pricing page that promises "coming soon", and users asking for a feature the data model can't do yet.</p>
+      <p style="font-size:14px;color:var(--mute)">Made up for this demo. All data and people are fake.</p>
+    </div>
+    <div>
+      <div class="ask" style="padding:20px 22px">
+        <div class="meta">Sign-up funnel · Sep to Nov</div>
+        <div style="display:grid;grid-template-columns:auto 1fr auto;gap:10px 14px;align-items:center;margin-top:14px;font-size:15px">
+          <span>Landing</span><span style="height:10px;border-radius:5px;background:var(--ink)"></span><b>100%</b>
+          <span>Opened the form</span><span style="height:10px;border-radius:5px;background:var(--ink);width:40%"></span><b>40%</b>
+          <span>Made an account</span><span style="height:10px;border-radius:5px;background:var(--red);width:14%"></span><b>14%</b>
+          <span>Wrote a note</span><span style="height:10px;border-radius:5px;background:var(--red);width:10.6%"></span><b>10.6%</b>
+        </div>
+      </div>
+      <ul class="clean" style="margin-top:22px">
+        <li>"I wanted to try it on one site visit before giving you my email." <small style="color:var(--mute)">· Ana, ecologist</small></li>
+        <li>"We'd pay for Team if three of us could edit the same notebook." <small style="color:var(--mute)">· Priya, team lead</small></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <div class="in two">
+    <div>
+      <p class="kicker">Live demo</p>
+      <h2>Five agents. One inbox.</h2>
+      <p>Each agent takes one fieldnote problem, works on its own, and asks only when it needs my judgement.</p>
+    </div>
+    <div class="agents">
+      <div class="agent"><span class="id">A</span><div><b>Which sign-up flow ships?</b><small>Clickable prototypes, sources, keep talking</small></div><span class="chip">prototype</span></div>
+      <div class="agent"><span class="id">B</span><div><b>Pick the pricing hero</b><small>Flip through screens, comment on one</small></div><span class="chip">screenshots</span></div>
+      <div class="agent"><span class="id">C</span><div><b>Review shared notebooks</b><small>Diagram and trade-offs, request changes</small></div><span class="chip">review</span></div>
+      <div class="agent"><span class="id">D</span><div><b>What only I know</b><small>Several questions, the agent's guesses</small></div><span class="chip">questions</span></div>
+      <div class="agent"><span class="id">E</span><div><b>Plan share by link</b><small>Rounds, then tick the scope</small></div><span class="chip">plan</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <div class="in" style="text-align:center">
+    <h1 style="max-width:14em;margin:0 auto 28px">Agents bring the context and the artifacts. You bring the judgement.</h1>
+    <p class="lead" style="margin:0 auto">Waggle keeps the decision.</p>
+    <p style="margin:40px auto 0;color:var(--mute)">Free and open source, for Mac · <b style="color:var(--ink)">waggle.so</b></p>
+  </div>
+</section>
+
+</div>
+
+<div class="bar">
+  <div class="dots" id="dots"></div>
+  <div class="nav"><span id="count"></span><button id="prev" aria-label="Previous slide">←</button><button id="next" aria-label="Next slide">→</button></div>
+</div>
+
+<script>
+const slides=[...document.querySelectorAll('.slide')], dots=document.getElementById('dots'), count=document.getElementById('count');
+let i=Math.min(Math.max(parseInt(location.hash.slice(1))-1||0,0),slides.length-1);
+slides.forEach((_,k)=>{const b=document.createElement('button');b.setAttribute('aria-label','Slide '+(k+1));b.onclick=()=>go(k);dots.appendChild(b)});
+function go(k){i=Math.max(0,Math.min(slides.length-1,k));
+  slides.forEach((s,n)=>s.classList.toggle('on',n===i));
+  [...dots.children].forEach((d,n)=>d.classList.toggle('on',n===i));
+  count.textContent=(i+1)+' / '+slides.length; history.replaceState(null,'','#'+(i+1));}
+document.getElementById('prev').onclick=()=>go(i-1);
+document.getElementById('next').onclick=()=>go(i+1);
+addEventListener('keydown',e=>{
+  if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();go(i+1)}
+  if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();go(i-1)}
+  if(e.key==='Home')go(0); if(e.key==='End')go(slides.length-1);
+  if(e.key==='f')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+});
+let x0=null;addEventListener('touchstart',e=>x0=e.touches[0].clientX,{passive:true});
+addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>50)go(i+(dx<0?1:-1));x0=null});
+go(i);
+</script>
+</body>
+</html>
