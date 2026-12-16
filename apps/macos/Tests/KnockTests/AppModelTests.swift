@@ -684,6 +684,9 @@ struct AppModelTests {
             guard let id else { return nil }
             switch method {
             case "cases.list":
+                // Like the daemon: waiting cases come back for waiting_on_agent only (a case in both lists shows once).
+                let status = (try? JSONDecoder().decode(LinePeek.self, from: line))?.params?.status
+                guard status == nil || status == "waiting_on_agent" else { return jsonRPCOK(id: id, result: "[]") }
                 return jsonRPCOK(id: id, result: #"""
                 [{"id":"c_delivered","task_id":"t_1","kind":"review","title":"Delivered already","need":"N","why":"W","recommendation":"R","recommendation_why":"RW","options":[],"status":"waiting_on_agent","has_artifact":false,"latest_reply_id":"r_1","latest_reply_state":"delivered","latest_reply_at":"2026-09-26T09:10:00.000Z","created_at":"2026-09-26T09:00:00.000Z","updated_at":"2026-09-26T09:10:00.000Z"},
                  {"id":"c_failed","task_id":"t_1","kind":"review","title":"Failed already","need":"N","why":"W","recommendation":"R","recommendation_why":"RW","options":[],"status":"waiting_on_agent","has_artifact":false,"latest_reply_id":"r_2","latest_reply_state":"failed","latest_reply_at":"2026-09-26T09:12:00.000Z","created_at":"2026-09-26T09:01:00.000Z","updated_at":"2026-09-26T09:12:00.000Z"}]

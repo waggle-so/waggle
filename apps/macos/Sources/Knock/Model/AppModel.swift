@@ -691,7 +691,7 @@ final class AppModel: ObservableObject {
         for event in caseEvents {
             guard let caseId = event.caseId else { continue }
             if event.type == .caseUpdated, updated.insert(caseId).inserted, !listFailed {
-                notifyIfUpdated(caseId: caseId, before: casesBefore)
+                await notifyIfUpdated(caseId: caseId, before: casesBefore)
             }
             if event.type == .caseCreated, created.insert(caseId).inserted, !listFailed {
                 logMissingArrival(caseId: caseId)
@@ -1041,6 +1041,13 @@ final class AppModel: ObservableObject {
     /// restore also sends `case.updated`, but leaves `latest_update_at` alone,
     /// so it never notifies. A case `before` did not have is a new ask.
     static func isNewUpdate(_ after: Case, before: [Case]) -> Bool {
+        // An answer to your question is news even while the case is working or done.
+        if after.answerUnread, let previous = before.first(where: { $0.id == after.id }) {
+            if !previous.answerUnread { return true }
+            let oldAt = previous.latestUpdateAt.flatMap(KnockDateFormat.date(from:))
+            let newAt = after.latestUpdateAt.flatMap(KnockDateFormat.date(from:))
+            if let newAt, oldAt.map({ newAt > $0 }) ?? true { return true }
+        }
         guard let update = after.pendingUpdate,
               let previous = before.first(where: { $0.id == after.id }) else { return false }
         guard let oldAt = previous.latestUpdateAt.flatMap(KnockDateFormat.date(from:)) else { return true }
@@ -1049,11 +1056,16 @@ final class AppModel: ObservableObject {
 
     /// "Updated: <title>" for an ask an agent sent an update on (HAIL-67).
     /// Same stream, settings and test-copy prefix as a new ask's notification.
-    private func notifyIfUpdated(caseId: String, before: [Case]) {
+    private func notifyIfUpdated(caseId: String, before: [Case]) async {
         guard let updated = needsYouCases.first(where: { $0.id == caseId }),
-              Self.isNewUpdate(updated, before: before),
-              let content = NotificationBuilder.updateContent(
-                for: updated, showsQuestion: NotificationQuestionSettings.isShown(),
+              Self.isNewUpdate(updated, before: before) else { return }
+        // The answer text lives in the case detail, not on the row.
+        var answer: String?
+        if updated.answerUnread, let detail = try? await fetchDetail(caseId: caseId) {
+            answer = AnswerCardModel.latest(in: detail)?.answer
+        }
+        guard let content = NotificationBuilder.updateContent(
+                for: updated, answer: answer, showsQuestion: NotificationQuestionSettings.isShown(),
                 environment: notificationEnvironment, bundleIdentifier: notificationBundleIdentifier
               ) else { return }
         caseNotificationsContinuation.yield(content)
@@ -1105,7 +1117,9 @@ final class AppModel: ObservableObject {
     func applyLists(needsYouRaw: [Case], waitingRaw: [Case]) {
         regroupSuspended = true
         needsYouCases = Self.newestFirst(needsYouRaw)
-        waitingOnAgentCases = Self.newestFirst(waitingRaw.filter { !AnswerGrouping.isClosed($0) })
+        // A waiting case with an unread answer comes back from both calls: Needs you wins, so it shows once.
+        let needsYouIds = Set(needsYouRaw.map(\.id))
+        waitingOnAgentCases = Self.newestFirst(waitingRaw.filter { !needsYouIds.contains($0.id) && !AnswerGrouping.isClosed($0) })
         regroupSuspended = false
         if regroupPending {
             regroupPending = false
@@ -1123,6 +1137,8 @@ final class AppModel: ObservableObject {
         let (needsYouRaw, waitingRaw) = try await (needsYouFetch, waitingFetch)
 
         applyLists(needsYouRaw: needsYouRaw, waitingRaw: waitingRaw)
+        // A case whose answer was marked seen is no longer unread: a later answer may ask again.
+        answerSeenRequested.formIntersection(needsYouCases.filter(\.answerUnread).map(\.id))
         checkQueueShowsEveryNeedsYou(daemonCount: needsYouRaw.count)
         for item in needsYouCases {
             deliveryStatusByCaseId.removeValue(forKey: item.id)
@@ -1466,6 +1482,12 @@ final class AppModel: ObservableObject {
                 detail = try await fetchDetail(caseId: caseId)
             }
             guard serial == openSerial else { return recordOpen(source) }
+            // WAG-431: opening a case with an unread answer marks it seen, once. The daemon's case.updated then
+            // takes it out of Needs you. Only a person's open counts, not auto-select.
+            if autoSelectGeneration == nil {
+                let row = orderedCases.first { $0.id == caseId } ?? detail.case
+                _ = requestAnswerSeen(for: row)
+            }
             // The layout needs the artifact's kind before the first frame (HAIL-84): without it
             // a prototype ask would flash the text page. Already known for a warm case.
             await resolveArtifactKind(for: detail)
@@ -1483,6 +1505,24 @@ final class AppModel: ObservableObject {
     }
 
     private var openSerial = 0
+
+    /// Cases whose "answer seen" call is out and whose row still shows the answer unread.
+    private var answerSeenRequested: Set<String> = []
+
+    /// Tells the daemon the person has the answer in front of them. Once per unread answer: a refresh or a
+    /// second open while it is pending does nothing. Returns whether it sent the call.
+    @discardableResult
+    func requestAnswerSeen(for item: Case) -> Bool {
+        guard item.answerUnread, answerSeenRequested.insert(item.id).inserted else { return false }
+        let caseId = item.id
+        Task { [weak self, client] in
+            do { _ = try await client.caseMarkAnswerSeen(caseId: caseId) } catch {
+                // Let the next open try again.
+                self?.answerSeenRequested.remove(caseId)
+            }
+        }
+        return true
+    }
 
     private func recordOpen(_ source: CaseOpenSource?) {
         if let source {

@@ -91,6 +91,8 @@ struct RequestContextLine: View {
     var status: String? = nil
     /// The status line's view (`RequestStatusLineView`), with its buttons.
     var statusView: AnyView? = nil
+    /// The answer card (WAG-431): above the status line, so the done row never hides it.
+    var answerView: AnyView? = nil
     let onOpenCase: (String) -> Void
 
     @StateObject private var loader: FollowedCaseLoader
@@ -102,7 +104,7 @@ struct RequestContextLine: View {
     init(
         item: Case, client: KnockClient?, planRounds: [PlanRound] = [], viewingRevision: Int? = nil,
         onSeeRevision: ((Int) -> Void)? = nil, status: String? = nil, statusView: AnyView? = nil,
-        onOpenCase: @escaping (String) -> Void
+        answerView: AnyView? = nil, onOpenCase: @escaping (String) -> Void
     ) {
         self.item = item
         self.planRounds = planRounds
@@ -110,6 +112,7 @@ struct RequestContextLine: View {
         self.onSeeRevision = onSeeRevision
         self.status = status
         self.statusView = statusView
+        self.answerView = answerView
         self.onOpenCase = onOpenCase
         _loader = StateObject(wrappedValue: FollowedCaseLoader(client: client))
     }
@@ -140,6 +143,9 @@ struct RequestContextLine: View {
                         .transition(.opacity)
                         .padding(.bottom, 10)
                 }
+            }
+            if let answerView {
+                answerView.padding(.bottom, 10)
             }
             if let statusView {
                 statusView.padding(.bottom, 10)

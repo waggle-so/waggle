@@ -24,7 +24,8 @@ enum ConversationRules {
     static func entries(_ steps: [ThreadStep]) -> [ConversationEntry] {
         var out: [ConversationEntry] = []
         for (index, step) in steps.enumerated() {
-            if case .updated(let update) = step, update.isWorking {
+            // A note that answers a question stays its own message, so the answer card shows.
+            if case .updated(let update) = step, update.isWorking, update.answer == nil {
                 if case .worked(let first, let notes)? = out.last {
                     out[out.count - 1] = .worked(firstIndex: first, notes: notes + [update])
                 } else {
@@ -274,6 +275,7 @@ struct ConversationTabView: View {
             ConversationMessageView(
                 header: ConversationCopy.updatedHeader(updated, runtime: model.runtimeName), text: updated.message,
                 isYours: false, isLatest: isLatest,
+                answer: updated.answer.map { (question: updated.answerQuestion, answer: $0) },
                 link: onSeeInReview == nil ? nil : ConversationCopy.priorVersionLink(updated), onLink: onSeeInReview)
         case .replied(let replied):
             ConversationMessageView(
@@ -311,6 +313,8 @@ struct ConversationMessageView: View {
     let isYours: Bool
     var footnote: String? = nil
     var isLatest = false
+    /// The answer card shown above the text of a message that answers a question.
+    var answer: (question: String?, answer: String)? = nil
     /// "v1 · see in review" under an update, and what a click on it does.
     var link: String? = nil
     var onLink: (() -> Void)? = nil
@@ -331,6 +335,9 @@ struct ConversationMessageView: View {
             }
             .knockTextStyle(Column.messageHead)
             .foregroundColor(isYours ? Column.yourHead : Theme.AskDoc.Colors.quiet)
+            if let answer {
+                AnswerCard(question: answer.question, answer: answer.answer)
+            }
             ConversationText(
                 text: text, boldsQuestion: false, style: Column.message, color: isYours ? Theme.Colors.win : Theme.Colors.ink)
             if let link, let onLink {
