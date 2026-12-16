@@ -166,7 +166,7 @@ describe("reply applied check", () => {
     expect(ReplyApplyState.options).toEqual(["pending", "applied", "not_applied"]);
     const old = {
       id: "r1", case_id: "c1", idempotency_key: "k", comments: [], captures: [], intent: "decision",
-      source: "mac", state: "delivered", created_at: "2026-10-07T10:00:00.000Z",
+      source: "mac", state: "delivered", created_at: "2026-10-07T10:00:00.000Z", asks_question: false, answered_at: null,
     };
     expect(Reply.parse(old).apply_state).toBeUndefined();
     expect(Reply.parse({ ...old, apply_state: "applied", applied_at: "2026-10-07T10:01:00.000Z" }).apply_state).toBe("applied");

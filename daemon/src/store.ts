@@ -3794,6 +3794,7 @@ interface CaseRow {
   auto_choice?: string | null;
   auto_answer?: string | null;
   auto_at?: string | null;
+  answer_unread?: number;
   created_at: string;
   updated_at: string;
 }
@@ -3844,6 +3845,8 @@ interface MessageRow {
   text: string;
   created_at: string;
   working: number;
+  answer?: string | null;
+  answers_reply_id?: string | null;
 }
 
 export interface RelayShare {
@@ -4127,6 +4130,8 @@ interface ReplyRow {
   not_applied_at: string | null;
   edit_revision: number | null;
   attachments_json?: string | null;
+  asks_question?: number;
+  answered_at?: string | null;
 }
 
 interface EventRow {
@@ -4215,6 +4220,7 @@ function caseSelectColumns(): string {
 function rowToCase(row: CaseRow): Case {
   return {
     id: row.id,
+    answer_unread: row.answer_unread === 1,
     task_id: row.task_id,
     task_name: row.task_name,
     project: row.project,
@@ -4350,6 +4356,7 @@ function rowToMessage(row: MessageRow): Message {
     created_at: row.created_at,
     // Only a progress note carries the flag, so every other message keeps its old shape.
     ...(row.working === 1 ? { working: true } : {}),
+    ...(row.answer != null ? { answer: row.answer, answers_reply_id: row.answers_reply_id! } : {}),
   };
 }
 
@@ -4479,6 +4486,8 @@ function rowToReply(db: Database, row: ReplyRow, withImages = true): Reply {
     id: row.id,
     case_id: row.case_id,
     idempotency_key: row.idempotency_key,
+    asks_question: row.asks_question === 1,
+    answered_at: row.answered_at ?? null,
     ...(row.choice !== null ? { choice: row.choice } : {}),
     ...(row.choices_json !== null ? { choices: JSON.parse(row.choices_json) as string[] } : {}),
     ...(row.answers_json != null ? { answers: JSON.parse(row.answers_json) as PointAnswer[] } : {}),
