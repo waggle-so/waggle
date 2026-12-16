@@ -643,6 +643,10 @@ async function handleKnockCheck(
   return await waitForReply(state, args.case_id);
 }
 
+// WAG-431: what the agent reads when its update carried an answer.
+const ANSWER_ALERT_LINE = "The human gets an alert with your answer.";
+const answerAlert = (args: Record<string, unknown>): string => (args.answer !== undefined ? ` ${ANSWER_ALERT_LINE}` : "");
+
 export const STALE_ARTIFACT_LINE =
   "The old artifact stays on screen. If this update changes what it shows (copy, layout, a picture), call waggle_update again with a new artifact.";
 
@@ -652,7 +656,7 @@ async function handleKnockUpdate(
 ): Promise<{ content: McpContent[] }> {
   await checkDiagramArtifacts(state.cwd, args);
   const staged = withStagedArtifact(state, args);
-  const updated = (await callDaemon(state, "case.update", staged, 15000)) as Case & {
+  const updated = (await callDaemon(state, "case.update", { ...staged, knows_answer: true }, 15000)) as Case & {
     words_warning?: string | null;
     comment_reply?: string | null;
   };
@@ -668,7 +672,8 @@ async function handleKnockUpdate(
           type: "text" as const,
           text:
             `Case ${updated.id} is closed as done. The human will read it and no answer will come. ` +
-            "Do not wait and do not call waggle_check for it.",
+            "Do not wait and do not call waggle_check for it." +
+            answerAlert(args),
         },
         ...commentLine,
       ],
@@ -681,7 +686,8 @@ async function handleKnockUpdate(
           type: "text" as const,
           text:
             `Progress note sent on case ${updated.id}. The human sees that you are working and gets no alert. ` +
-            "Keep working. Do not call waggle_check for it. Send your next update without working when you need the human.",
+            "Keep working. Do not call waggle_check for it. Send your next update without working when you need the human." +
+            answerAlert(args),
         },
         ...commentLine,
       ],
@@ -689,6 +695,7 @@ async function handleKnockUpdate(
   }
   const base = `Case ${updated.id} updated (status: ${updated.status}).`;
   const lines = [base];
+  if (args.answer !== undefined) lines.push(ANSWER_ALERT_LINE);
   if (updated.words_warning && !isDesktopSession(state)) lines.push(updated.words_warning);
   // HAIL-146: a message or new options with no artifact leave the old artifact on screen.
   // Remind the agent, never block the update.

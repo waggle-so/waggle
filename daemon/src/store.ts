@@ -86,6 +86,7 @@ import type {
   ReplyAttachmentInput,
   Question,
   Reply,
+  ReplyQuestion,
   ReplySummary,
   ReplyFormat,
   ReplySource,
@@ -125,6 +126,7 @@ import {
   type ReplyLike,
   type Round,
 } from "./protocol/items";
+import { isPointerAnswer } from "./protocol/answer";
 import { POINT_DEFAULT_CHOICES, pointOptionLabel } from "./protocol/nouns";
 import { DesignKit, EMPTY_DESIGN_KIT, type DesignKitChange } from "./protocol/design-kit";
 import { noteBucket, replyOutcome, UsageLogger } from "./usage";
@@ -166,10 +168,11 @@ export class Store {
 
   listCases(status?: CaseStatus): Case[] {
     const sql = `${caseSelectColumns()}
-      ${status ? "WHERE c.status = ?" : ""}
+      ${status ? (status === "needs_you" ? "WHERE (c.status = 'needs_you' OR c.answer_unread = 1)" : "WHERE c.status = ?") : ""}
       ORDER BY c.created_at DESC`;
+    // WAG-431: a case with an unread answer is in Needs you, whatever its own status is.
     const rows = (
-      status ? this.db.query(sql).all(status) : this.db.query(sql).all()
+      status && status !== "needs_you" ? this.db.query(sql).all(status) : this.db.query(sql).all()
     ) as CaseRow[];
     return rows.map((row) => this.withAnswerText(rowToCase(row)));
   }
@@ -1626,9 +1629,25 @@ export class Store {
   updateCase(
     caseId: string,
     rawInput: KnockUpdateInput,
-    session?: { id: string; cwd: string },
+    session?: { id: string; cwd: string; knowsAnswer?: boolean },
   ): (Case & { words_warning: string | null }) | null {
     if (!this.caseExists(caseId)) return null;
+    // WAG-431: the newest reply may hold an open question. Only a shim that sends knows_answer is refused
+    // for an update without answer; an old shim never is.
+    const open = this.db
+      .query(
+        `SELECT id, message FROM replies WHERE case_id = ? AND asks_question = 1 AND answered_at IS NULL
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(caseId) as { id: string; message: string | null } | null;
+    const newest = this.db
+      .query(`SELECT id FROM replies WHERE case_id = ? ORDER BY created_at DESC LIMIT 1`)
+      .get(caseId) as { id: string } | null;
+    const openReply = open && newest && open.id === newest.id ? open : null;
+    if (rawInput.answer === undefined && openReply && session?.knowsAnswer === true) {
+      throw new QuestionUnansweredError((openReply.message ?? "").slice(0, 200));
+    }
+    if (rawInput.answer !== undefined && isPointerAnswer(rawInput.answer)) throw new AnswerIsAPointerError();
     // WAG-354: a marker that names no cited source is removed. A round with new items cites only its own
     // sources; a message-only update may also cite the sources the case already holds.
     const markers: MarkerReport = { count: 0, unknown: [], cited: [] };
@@ -1671,10 +1690,22 @@ export class Store {
       this.db.transaction(() => {
         this.db
           .query(
-            `INSERT INTO messages (id, case_id, role, text, created_at, working)
-             VALUES (?, ?, 'agent', ?, ?, ?)`,
+            `INSERT INTO messages (id, case_id, role, text, created_at, working, answer, answers_reply_id)
+             VALUES (?, ?, 'agent', ?, ?, ?, ?, ?)`,
           )
-          .run(newId("m"), caseId, input.message, now, input.working === true ? 1 : 0);
+          .run(
+            newId("m"),
+            caseId,
+            input.message,
+            now,
+            input.working === true ? 1 : 0,
+            input.answer ?? null,
+            input.answer !== undefined ? (openReply?.id ?? null) : null,
+          );
+        if (input.answer !== undefined) {
+          if (openReply) this.db.query(`UPDATE replies SET answered_at = ? WHERE id = ?`).run(now, openReply.id);
+          this.db.query(`UPDATE cases SET answer_unread = 1 WHERE id = ?`).run(caseId);
+        }
         staged.forEach((artifact, i) => {
           events.push(this.insertRevisionRow(caseId, artifact, first + i, artifacts[i]?.name).event);
         });
@@ -1848,6 +1879,44 @@ export class Store {
     for (const event of events) this.bus?.emit(event);
     this.usage?.record({ event: "ask_dismissed", ask_h: this.usage.askHash(caseId) });
     return this.caseById(caseId);
+  }
+
+  // case.mark_answer_seen (WAG-431): the human saw the answer, so the case leaves Needs you (unless its own status
+  // is needs_you). Returns null for an unknown case.
+  markAnswerSeen(caseId: string): Case | null {
+    const row = this.db.query(`SELECT id FROM cases WHERE id = ?`).get(caseId);
+    if (!row) return null;
+    const now = new Date().toISOString();
+    let event: Event | undefined;
+    this.db.transaction(() => {
+      this.db.query(`UPDATE cases SET answer_unread = 0, updated_at = ? WHERE id = ?`).run(now, caseId);
+      event = this.appendEvent("case.updated", { case_id: caseId });
+    })();
+    if (event) this.bus?.emit(event);
+    return this.caseById(caseId);
+  }
+
+  // questions.list (WAG-431): the replies the human marked as questions, with the answer when there is one.
+  // Waiting first, then newest first. `projectId` filters on the task's project name (cases have no project id).
+  listReplyQuestions(projectId?: string): ReplyQuestion[] {
+    return this.db
+      .query(
+        `SELECT r.case_id AS case_id, c.title AS case_title, r.id AS reply_id, r.message AS note,
+                r.created_at AS asked_at,
+                (SELECT m.answer FROM messages m WHERE m.answers_reply_id = r.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS answer,
+                r.answered_at AS answered_at
+         FROM replies r
+         JOIN cases c ON c.id = r.case_id
+         JOIN tasks t ON t.id = c.task_id
+         WHERE r.asks_question = 1 AND (? IS NULL OR t.project = ?)
+         ORDER BY (r.answered_at IS NULL) DESC, r.created_at DESC
+         LIMIT 200`,
+      )
+      .all(projectId ?? null, projectId ?? null)
+      .map((row) => {
+        const q = row as { case_id: string; case_title: string; reply_id: string; note: string | null; asked_at: string; answer: string | null; answered_at: string | null };
+        return { ...q, note: q.note ?? "" };
+      });
   }
 
   // case.restore (HAIL-32): the Undo half of case.dismiss. A case that was
@@ -2260,8 +2329,8 @@ export class Store {
     const events: Event[] = [];
     this.db
       .query(
-        `INSERT INTO replies (id, case_id, idempotency_key, choice, choices_json, message, intent, format, source, state, reason, created_at, edit_revision, answers_json, leaning_json, ruled_out_json, item_answers_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO replies (id, case_id, idempotency_key, choice, choices_json, message, intent, format, source, state, reason, created_at, edit_revision, answers_json, leaning_json, ruled_out_json, item_answers_json, asks_question)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -2280,6 +2349,7 @@ export class Store {
         this.checkedAnswers(caseId, input),
         ...this.discussJson(input),
         input.item_answers !== undefined && input.item_answers.length > 0 ? JSON.stringify(input.item_answers) : null,
+        input.asks_question ? 1 : 0,
       );
     // HAIL-151: a decision on a plan ask answers its newest round. Spec 2.8: only a reply that decides
     // does. A reply with comments and no pick keeps the round open.
@@ -2438,7 +2508,7 @@ export class Store {
       this.db.query(`DELETE FROM captures WHERE reply_id = ?`).run(replyId);
       this.db
         .query(
-          `UPDATE replies SET choice = ?, choices_json = ?, message = ?, source = ?, replaced_at = ?, edit_revision = ?, answers_json = ?, leaning_json = ?, ruled_out_json = ?, item_answers_json = ? WHERE id = ?`,
+          `UPDATE replies SET choice = ?, choices_json = ?, message = ?, source = ?, replaced_at = ?, edit_revision = ?, answers_json = ?, leaning_json = ?, ruled_out_json = ?, item_answers_json = ?, asks_question = COALESCE(?, asks_question) WHERE id = ?`,
         )
         .run(
           input.choice ?? null,
@@ -2450,6 +2520,7 @@ export class Store {
           this.checkedAnswers(row.case_id, input),
           ...this.discussJson({ ...input, intent }),
           input.item_answers !== undefined && input.item_answers.length > 0 ? JSON.stringify(input.item_answers) : null,
+          input.asks_question === undefined ? null : input.asks_question ? 1 : 0,
           replyId,
         );
       this.storeReplyOptionSet(replyId, this.resolveOptionSet(row.case_id, { ...input, intent }));
@@ -3490,7 +3561,7 @@ export class Store {
   countNeedsYouCases(): number {
     return (
       this.db
-        .query(`SELECT COUNT(*) AS n FROM cases WHERE status = 'needs_you' AND dismissed_at IS NULL`)
+        .query(`SELECT COUNT(*) AS n FROM cases WHERE (status = 'needs_you' OR answer_unread = 1) AND dismissed_at IS NULL`)
         .get() as { n: number }
     ).n;
   }
@@ -3564,6 +3635,23 @@ export class ChoiceNotOfferedError extends Error {
   constructor(choice: string, message?: string) {
     super(message ?? `choice "${choice}" is not one of the options offered on this case`);
     this.name = "ChoiceNotOfferedError";
+  }
+}
+
+export class QuestionUnansweredError extends Error {
+  constructor(note: string) {
+    super(
+      `The human asked a question in their reply: "${note}". Answer it in \`answer\`, in full, then send the update again.`,
+    );
+    this.name = "QuestionUnansweredError";
+  }
+}
+
+// An answer that only points to the chat or the terminal (WAG-431).
+export class AnswerIsAPointerError extends Error {
+  constructor() {
+    super("Write the answer itself, not where it is.");
+    this.name = "AnswerIsAPointerError";
   }
 }
 
@@ -3665,6 +3753,8 @@ export interface CreateReplyInput {
   // WAG-345: files the person attached. New files name their copy in incoming/; on reply.replace a file the
   // reply holds names its stored path. Omitted on reply.replace keeps the files.
   attachments?: ReplyAttachmentInput[];
+  // The reply asks the agent a question. Omitted means false; on reply.replace, omitted keeps the stored flag.
+  asks_question?: boolean;
 }
 
 export interface ConnectorMessage {
@@ -3794,6 +3884,7 @@ interface CaseRow {
   auto_choice?: string | null;
   auto_answer?: string | null;
   auto_at?: string | null;
+  answer_unread?: number;
   created_at: string;
   updated_at: string;
 }
@@ -3844,6 +3935,8 @@ interface MessageRow {
   text: string;
   created_at: string;
   working: number;
+  answer?: string | null;
+  answers_reply_id?: string | null;
 }
 
 export interface RelayShare {
@@ -4127,6 +4220,8 @@ interface ReplyRow {
   not_applied_at: string | null;
   edit_revision: number | null;
   attachments_json?: string | null;
+  asks_question?: number;
+  answered_at?: string | null;
 }
 
 interface EventRow {
@@ -4215,6 +4310,7 @@ function caseSelectColumns(): string {
 function rowToCase(row: CaseRow): Case {
   return {
     id: row.id,
+    answer_unread: row.answer_unread === 1,
     task_id: row.task_id,
     task_name: row.task_name,
     project: row.project,
@@ -4350,6 +4446,7 @@ function rowToMessage(row: MessageRow): Message {
     created_at: row.created_at,
     // Only a progress note carries the flag, so every other message keeps its old shape.
     ...(row.working === 1 ? { working: true } : {}),
+    ...(row.answer != null ? { answer: row.answer, answers_reply_id: row.answers_reply_id! } : {}),
   };
 }
 
@@ -4479,6 +4576,8 @@ function rowToReply(db: Database, row: ReplyRow, withImages = true): Reply {
     id: row.id,
     case_id: row.case_id,
     idempotency_key: row.idempotency_key,
+    asks_question: row.asks_question === 1,
+    answered_at: row.answered_at ?? null,
     ...(row.choice !== null ? { choice: row.choice } : {}),
     ...(row.choices_json !== null ? { choices: JSON.parse(row.choices_json) as string[] } : {}),
     ...(row.answers_json != null ? { answers: JSON.parse(row.answers_json) as PointAnswer[] } : {}),
@@ -4741,6 +4840,9 @@ function formatReplyContent(
   if (isChoiceWithChanges(reply) && !multi) lines.push(CHOICE_WITH_CHANGES_LINE);
   if (reply.message) {
     lines.push(`Message: ${reply.message}`);
+  }
+  if (reply.asks_question) {
+    lines.push("This reply asks a question. Answer it in `answer` on your next waggle_update.");
   }
   const images: McpContent[] = [];
   let captureNumber = 0;

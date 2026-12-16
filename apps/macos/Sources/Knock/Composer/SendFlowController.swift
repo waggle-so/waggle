@@ -327,7 +327,8 @@ final class SendFlowController: ObservableObject {
             comments: [],
             captures: [],
             intent: .moreDetail,
-            format: format
+            format: format,
+            asksQuestion: composer.questionChip.isOn(text: message ?? "")
         )
         switch await deliveryState.send(reply) {
         case .sent:
@@ -385,7 +386,8 @@ final class SendFlowController: ObservableObject {
             leaning: pendingDiscuss.map { $0.leaning.isEmpty ? nil : $0.leaning } ?? nil,
             ruledOut: pendingDiscuss.map { $0.ruledOut.isEmpty ? nil : $0.ruledOut } ?? nil,
             itemAnswers: pendingItemAnswers,
-            attachments: composer.files.wireInputs()
+            attachments: composer.files.wireInputs(),
+            asksQuestion: composer.questionChip.isOn(text: pendingMessage ?? "")
         )
         switch await deliveryState.send(reply) {
         case .sent:
@@ -418,7 +420,8 @@ final class SendFlowController: ObservableObject {
             let outcome = try await deliveryState.replace(
                 replyId: replyId, choice: pendingChoice, optionsSet: pendingOptionsSet, message: pendingMessage,
                 comments: comments, captures: captures, choices: pendingChoices, answers: pendingAnswers, itemAnswers: pendingItemAnswers,
-                editRevision: attachedEdit?.revision, attachments: composer.files.wireInputs() ?? []
+                editRevision: attachedEdit?.revision, attachments: composer.files.wireInputs() ?? [],
+                asksQuestion: composer.questionChip.isOn(text: pendingMessage ?? "")
             )
             if case .sent = outcome {
                 isEditingLockedAnswer = false
@@ -450,7 +453,10 @@ final class SendFlowController: ObservableObject {
         composer.selectedFromFirstOptions = knockCase.latestReplyFromFirstOptions
         if composer.isMultiSelect, !knockCase.latestReplyFromFirstOptions { composer.setPicks(knockCase.latestReplyChoices) }
         composer.draftText = knockCase.latestReplyMessage ?? ""
+        composer.questionChip.reset()
         if let reply = replies.first(where: { $0.id == replyId }) {
+            // Marked by hand with no "?" in the note: keep it on while the person edits.
+            if reply.asksQuestion, !composer.questionChip.isOn(text: composer.draftText) { composer.questionChip.manual = true }
             attachedEdit = reply.edit.map {
                 AttachedEdit(revision: $0.revision, baseRevision: $0.baseRevision, passagesChanged: $0.passagesChanged)
             }

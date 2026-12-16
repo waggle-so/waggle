@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { getGuide, guideIndex, guideTopics } from "../src/guide";
+import { KNOCK_UPDATE_DESCRIPTION } from "../src/protocol/mcp";
 
 // Pulls the text of a "## heading" section (up to the next "## " heading, or
 // end of file) out of a guide's markdown, so a test can check one section
@@ -91,6 +92,17 @@ describe("guide", () => {
       expect(content).toContain("send a new artifact with it");
       expect(content).toContain("An update with only a message keeps the old artifact on screen");
     }
+  });
+
+  // WAG-431: the agent must answer a question the human asked in a reply, in `answer`.
+  test("after-the-reply explains answer, and the update description names it", () => {
+    const text = getGuide("after-the-reply");
+    expect(text).toContain("## A question in the reply");
+    expect(text.indexOf("## A question in the reply")).toBeLessThan(text.indexOf("## A closing note: done"));
+    expect(text).toContain("Put the full answer in `answer` on your next waggle_update.");
+    expect(KNOCK_UPDATE_DESCRIPTION).toContain(
+      "If the human asked a question in their reply, put the full answer in answer (also with done or working).",
+    );
   });
 
   test("artifacts tells prototypes to give each view a hash", () => {

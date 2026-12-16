@@ -549,9 +549,15 @@ struct Message: Codable, Equatable, Sendable, Identifiable {
     /// A progress note (waggle_update with `working: true`). Optional: a daemon that does not send it leaves it nil,
     /// and the thread then knows a working note only by the case's `working_note`.
     var working: Bool? = nil
+    /// The agent's answer to a question the human asked in a reply (waggle_update `answer`); `nil` when the note
+    /// answers nothing and from an older daemon.
+    var answer: String? = nil
+    /// The id of the reply whose question `answer` answers; `nil` with no answer and from an older daemon.
+    var answersReplyId: String? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case id, caseId = "case_id", role, text, createdAt = "created_at", working
+        case id, caseId = "case_id", role, text, createdAt = "created_at", working, answer
+        case answersReplyId = "answers_reply_id"
     }
 }
 
@@ -1178,6 +1184,8 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
     /// will come. The row shows "Done" with a Got it button until the human taps it (`case.dismiss`).
     /// `nil` for every other case, and for a daemon that predates the field.
     let doneAt: String?
+    /// An answer to a question of the human is waiting for them to see; `false` from an older daemon.
+    let answerUnread: Bool
     /// The text of the agent's progress note (waggle_update working: true, WAG-377) while it is the newest
     /// message and no reply followed. `nil` otherwise, and for a daemon that predates the field.
     let workingNote: String?
@@ -1262,6 +1270,7 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         case replacesCaseId = "replaces_case_id"
         case withdrawnAt = "withdrawn_at"
         case doneAt = "done_at"
+        case answerUnread = "answer_unread"
         case workingNote = "working_note"
         case lastCheckAt = "last_check_at"
         case sessionCanNudge = "session_can_nudge"
@@ -1337,6 +1346,7 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         replacesCaseId = try c.decodeIfPresent(String.self, forKey: .replacesCaseId)
         withdrawnAt = try c.decodeIfPresent(String.self, forKey: .withdrawnAt)
         doneAt = try c.decodeIfPresent(String.self, forKey: .doneAt)
+        answerUnread = try c.decodeIfPresent(Bool.self, forKey: .answerUnread) ?? false
         workingNote = try c.decodeIfPresent(String.self, forKey: .workingNote)
         lastCheckAt = try c.decodeIfPresent(String.self, forKey: .lastCheckAt)
         sessionCanNudge = try c.decodeIfPresent(Bool.self, forKey: .sessionCanNudge)
@@ -1384,8 +1394,9 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         plan: PlanInfo? = nil, artifactKind: ArtifactKind? = nil,
         optionsSeq: Int = 0, roundQuestion: String? = nil,
         questions: [Question] = [], latestReplyAnswers: [PointAnswer] = [], latestReplyAnswerText: String? = nil,
-        items: [Item] = []
+        items: [Item] = [], answerUnread: Bool = false
     ) {
+        self.answerUnread = answerUnread
         self.items = items
         self.questions = questions
         self.latestReplyAnswerText = latestReplyAnswerText
@@ -1508,6 +1519,10 @@ struct Reply: Codable, Equatable, Sendable, Identifiable {
     var outcome: ReplyOutcome? = nil
     /// The files the person attached (WAG-345); `nil` when there are none and from an older daemon.
     var attachments: [ReplyAttachment]? = nil
+    /// The human marked this reply as a question the agent must answer; `false` from an older daemon.
+    var asksQuestion: Bool = false
+    /// When the agent answered the question; `nil` while open and from an older daemon.
+    var answeredAt: String? = nil
 
     struct Edit: Codable, Equatable, Sendable {
         let revision: Int
@@ -1525,6 +1540,8 @@ struct Reply: Codable, Equatable, Sendable, Identifiable {
         case idempotencyKey = "idempotency_key"
         case choice, choices, answers, message, comments, captures, intent, format, source, state, edit, leaning, outcome, attachments
         case itemAnswers = "item_answers"
+        case asksQuestion = "asks_question"
+        case answeredAt = "answered_at"
         case ruledOut = "ruled_out"
         case createdAt = "created_at"
         case replacedAt = "replaced_at"
@@ -1538,8 +1555,11 @@ struct Reply: Codable, Equatable, Sendable, Identifiable {
         source: ReplySource = .mac,
         state: ReplyStatus,
         createdAt: String, replacedAt: String? = nil, deliveredAt: String? = nil, choices: [String]? = nil,
-        edit: Edit? = nil, applyState: ReplyApplyState? = nil, leaning: [String]? = nil, ruledOut: [String]? = nil
+        edit: Edit? = nil, applyState: ReplyApplyState? = nil, leaning: [String]? = nil, ruledOut: [String]? = nil,
+        asksQuestion: Bool = false, answeredAt: String? = nil
     ) {
+        self.asksQuestion = asksQuestion
+        self.answeredAt = answeredAt
         self.leaning = leaning
         self.ruledOut = ruledOut
         self.applyState = applyState
@@ -1586,6 +1606,25 @@ struct Reply: Codable, Equatable, Sendable, Identifiable {
         itemAnswers = (try? c.decodeIfPresent([ItemAnswer].self, forKey: .itemAnswers)) ?? nil
         outcome = (try? c.decodeIfPresent(ReplyOutcome.self, forKey: .outcome)) ?? nil
         attachments = (try? c.decodeIfPresent([ReplyAttachment].self, forKey: .attachments)) ?? nil
+        asksQuestion = try c.decodeIfPresent(Bool.self, forKey: .asksQuestion) ?? false
+        answeredAt = try c.decodeIfPresent(String.self, forKey: .answeredAt)
+    }
+}
+
+/// One question the human asked in a reply, with the answer once the agent gave it (`questions.list`).
+struct ReplyQuestion: Codable, Identifiable, Equatable, Sendable {
+    let caseId: String
+    let caseTitle: String
+    let replyId: String
+    let note: String?
+    let askedAt: String
+    let answer: String?
+    let answeredAt: String?
+    var id: String { replyId }
+
+    private enum CodingKeys: String, CodingKey {
+        case caseId = "case_id", caseTitle = "case_title", replyId = "reply_id", note
+        case askedAt = "asked_at", answer, answeredAt = "answered_at"
     }
 }
 

@@ -319,6 +319,8 @@ struct PromptBarCore: View {
     /// replies as the top of the "Ask for…" panel. Empty where the host has none.
     var quickReplies: [QuickReply] = []
     var onQuickReply: (QuickReply) -> Void = { _ in }
+    /// The Question chip before Send; `nil` where the host has none.
+    var question: QuestionChipConfig? = nil
     @Binding var isFocused: Bool
 
     /// The "Ask for…" button: it opens the ask-for-detail panel and, while the panel is open, shows as on and closes it.
@@ -358,7 +360,7 @@ struct PromptBarCore: View {
             quietLabels: quietLabels,
             pillLabels: pillLabels,
             widths: controlWidths,
-            leadingWidth: leadingWidth,
+            leadingWidth: leadingWidth + (question == nil ? 0 : QuestionChip.width + PromptBarLogic.controlGap),
             leadingLabels: quickReplies.map(\.label)
         )
     }
@@ -413,6 +415,7 @@ struct PromptBarCore: View {
                 ForEach(plan.quietLabels, id: \.self) { label in
                     PromptQuietButton(label: label, help: quietHelp(label), action: { onQuiet(label) })
                 }
+                if let question { QuestionChip(isOn: question.isOn, action: question.toggle) }
                 sendButton(plan)
             }
             .fixedSize()
@@ -679,6 +682,9 @@ struct PromptBarView: View {
                     : nil,
                 quickReplies: quickReplies,
                 onQuickReply: { sendFlow.quickReply($0) },
+                question: QuestionChipConfig(
+                    isOn: composer.questionChip.isOn(text: composer.draftText),
+                    toggle: { composer.questionChip.toggle(text: composer.draftText) }),
                 isFocused: $isFocused
             )
         }

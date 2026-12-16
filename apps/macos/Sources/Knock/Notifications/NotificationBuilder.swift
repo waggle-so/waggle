@@ -75,18 +75,22 @@ enum NotificationBuilder {
     /// tell about.
     static func updateContent(
         for knockCase: Case,
+        answer: String? = nil,
         showsQuestion: Bool = true,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         bundleIdentifier: String? = Bundle.main.bundleIdentifier
     ) -> NotificationContent? {
-        guard let update = knockCase.pendingUpdate else { return nil }
+        // An unread answer alerts even when the case is working or done (it is not in Needs you by status).
+        let unreadAnswer = knockCase.answerUnread ? answer.map(NoteText.firstLine).flatMap { $0.isEmpty ? nil : $0 } : nil
+        guard knockCase.pendingUpdate != nil || unreadAnswer != nil else { return nil }
         let title: String
         let subtitle: String
         let body: String
         if showsQuestion {
             title = "Updated: \(knockCase.rowTitle)"
             subtitle = knockCase.runtimeLabel
-            body = AgentMarkdown.singleLine(update.firstLine)
+            body = unreadAnswer.map { "Answer: " + AgentMarkdown.singleLine($0) }
+                ?? AgentMarkdown.singleLine(knockCase.pendingUpdate?.firstLine ?? "")
         } else {
             title = "Your agent needs a decision"
             subtitle = ""

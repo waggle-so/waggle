@@ -1646,6 +1646,24 @@ CREATE UNIQUE INDEX idx_cases_client_request ON cases(request_session_id, client
 CREATE INDEX idx_cases_auto_at ON cases(auto_at) WHERE auto_at IS NOT NULL;
 `,
   },
+  {
+    version: 62,
+    // Questions in replies get answers (WAG-431). replies.asks_question = the human marked the reply as a question.
+    // replies.answered_at = when the agent answered it. messages.answer / answers_reply_id = the answer and the reply it
+    // answers. cases.answer_unread = an answer the human has not seen. Additive: old rows keep the defaults.
+    sql: "",
+    up: (db) => {
+      const add = (table: string, col: string, ddl: string) => {
+        const cols = db.query(`PRAGMA table_info(${table})`).all() as { name: string }[];
+        if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+      };
+      add("replies", "asks_question", "asks_question INTEGER NOT NULL DEFAULT 0");
+      add("replies", "answered_at", "answered_at TEXT");
+      add("messages", "answer", "answer TEXT");
+      add("messages", "answers_reply_id", "answers_reply_id TEXT");
+      add("cases", "answer_unread", "answer_unread INTEGER NOT NULL DEFAULT 0");
+    },
+  },
 ];
 
 export function migrate(db: Database): void {

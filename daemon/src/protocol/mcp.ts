@@ -115,7 +115,8 @@ export const KNOCK_UPDATE_DESCRIPTION =
   "A progress note carries only a message. Send it before a long job, not as a question. " +
   "For a closing note after the work is finished, send done: true. The human sees it as information " +
   "and taps Got it; no answer comes back, so do not wait or call waggle_check. Send items " +
-  "only when you need a new decision. Send sources to cite where a claim in the message comes from, with [[s:id]] in the text. Cite each source.";
+  "only when you need a new decision. Send sources to cite where a claim in the message comes from, with [[s:id]] in the text. Cite each source. " +
+  "If the human asked a question in their reply, put the full answer in answer (also with done or working).";
 
 export const KNOCK_GUIDE_DESCRIPTION =
   "Read Waggle's guide docs (HAIL-38). Call with no arguments for a short index of topics and " +
@@ -555,8 +556,7 @@ export type KnockCheckInput = z.infer<typeof KnockCheckInput>;
 // fields the update is unchanged (old agents).
 // Strict: an unknown field is an error, never dropped without a word. An agent sent "artifacts" here
 // before update took it, got "ok", and its pictures never arrived.
-export const KnockUpdateInput = z
-  .strictObject(
+export const KnockUpdateObject = z.strictObject(
     {
       case_id: z.string().min(1),
       message: z.string(),
@@ -621,6 +621,14 @@ export const KnockUpdateInput = z
             "page as from the Agent. Send it with working: true when you need no answer from the human. " +
             "See waggle_guide topic team-comments.",
         ),
+      answer: z
+        .string()
+        .min(1)
+        .max(4000)
+        .optional()
+        .describe(
+          "The full answer to a question the human asked in their reply. Required on the next update after such a reply, also with working or done. Write the answer itself, never where it is.",
+        ),
       session_title: SessionTitleField,
     },
     {
@@ -630,9 +638,9 @@ export const KnockUpdateInput = z
             "To attach, use artifact (one) or artifacts (a list)."
           : undefined,
     },
-  )
-  .superRefine(checkArtifactsList)
-  .superRefine((v, ctx) => {
+);
+
+function checkUpdate(v: z.infer<typeof KnockUpdateObject>, ctx: z.RefinementCtx): void {
     if (v.working === true) {
       const extras: string[] = [];
       if (v.done === true) extras.push("done");
@@ -701,8 +709,17 @@ export const KnockUpdateInput = z
     if (v.recommendation_why !== undefined) {
       checkMaxLength(ctx, "recommendation_why", v.recommendation_why, RECOMMENDATION_WHY_MAX_LENGTH);
     }
-  });
+}
+
+export const KnockUpdateInput = KnockUpdateObject.superRefine(checkArtifactsList).superRefine(checkUpdate);
 export type KnockUpdateInput = z.infer<typeof KnockUpdateInput>;
+
+// case.update: the same input plus knows_answer, which only the shim sends. It is not an MCP field, so
+// an agent never sees it. An old shim leaves it out and is never refused for an open question.
+export const CaseUpdateParams = KnockUpdateObject.extend({ knows_answer: z.boolean().optional() })
+  .superRefine(checkArtifactsList)
+  .superRefine(checkUpdate);
+export type CaseUpdateParams = z.infer<typeof CaseUpdateParams>;
 
 // waggle_guide (HAIL-38): no arguments returns the topic index; a topic string
 // returns one guide. daemon/src/guide holds the markdown; an unknown topic is

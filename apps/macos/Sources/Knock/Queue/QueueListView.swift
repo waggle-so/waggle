@@ -101,6 +101,8 @@ struct QueueListView: View {
                         }
                         // WAG-255: Working, In planning and the folded Quiet projects.
                         if !isOffline { SidebarWorkSections(model: model, firstJob: working) }
+                        // WAG-431: the questions you asked in replies. Quiet: only with a question.
+                        YourQuestionsSidebarRow(model: model)
                         // WAG-412: asks a rule of yours answered. Folded, and never counted as "Needs you".
                         if !model.autoDecidedToday.isEmpty {
                             DecidedForYouHeader(count: model.autoDecidedToday.count, isOpen: model.autoDecidedOpen) {

@@ -833,6 +833,8 @@ struct CasePaneDetailView: View {
             item: detail.case, client: model.client, planRounds: detail.planRounds ?? [],
             status: line?.text,
             statusView: line.map { AnyView(statusLineView($0)) },
+            // The agent's answer to your question sits above the done row and the working line, so neither hides it.
+            answerView: AnswerCardModel.latest(in: detail).map { AnyView(AnswerCard(question: $0.question, answer: $0.answer)) },
             onOpenCase: { id in Task { await model.open(caseId: id, source: .queue) } })
     }
 

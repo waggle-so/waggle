@@ -412,6 +412,9 @@ export const Message = z.object({
   created_at: z.string(),
   // true on a progress note (waggle_update with working: true). Absent on every other message.
   working: z.literal(true).optional(),
+  // WAG-431: an answer to a question in a reply, and the reply it answers. Absent on every other message.
+  answer: z.string().optional(),
+  answers_reply_id: z.string().optional(),
 });
 export type Message = z.infer<typeof Message>;
 
@@ -612,6 +615,8 @@ export type AutoDecided = z.infer<typeof AutoDecided>;
 
 export const Case = z.object({
   id: z.string(),
+  // WAG-431: true while an answer to a question in a reply waits for the human to see it.
+  answer_unread: z.boolean(),
   task_id: z.string(),
   task_name: z.string(),
   project: Project,
@@ -901,6 +906,9 @@ export type ReplyAttachmentInput = z.infer<typeof ReplyAttachmentInput>;
 export const Reply = z.object({
   id: z.string(),
   case_id: z.string(),
+  // WAG-431: the human marked this reply as a question; answered_at = when the agent answered it.
+  asks_question: z.boolean(),
+  answered_at: z.string().nullable(),
   idempotency_key: z.string(),
   choice: z.string().optional(),
   // The option ids ticked in a reply to a select "many" ask (HAIL-123). Absent for a single
@@ -1000,3 +1008,15 @@ export const ServiceStatus = z.object({
   exec_path: z.string(),
 });
 export type ServiceStatus = z.infer<typeof ServiceStatus>;
+
+// WAG-431: one question the human asked in a reply, with the agent's answer when there is one.
+export const ReplyQuestion = z.object({
+  case_id: z.string(),
+  case_title: z.string(),
+  reply_id: z.string(),
+  note: z.string(),
+  asked_at: z.string(),
+  answer: z.string().nullable(),
+  answered_at: z.string().nullable(),
+});
+export type ReplyQuestion = z.infer<typeof ReplyQuestion>;

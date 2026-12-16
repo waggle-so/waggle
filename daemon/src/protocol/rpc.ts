@@ -133,6 +133,8 @@ export const ReplySubmitParams = z.object({
   edit: z.object({ revision: z.number().int().positive() }).optional(),
   // WAG-345: files staged in KNOCK_HOME/incoming/. At most 10, 25 MB each. Additive: an older app omits it.
   attachments: z.array(ReplyAttachmentInput).optional(),
+  // The reply asks the agent a question. Additive: an older app omits it, and it means false.
+  asks_question: z.boolean().optional(),
 });
 export type ReplySubmitParams = z.infer<typeof ReplySubmitParams>;
 
@@ -166,6 +168,8 @@ export const ReplyReplaceParams = z.object({
   // As in reply.submit. A file the reply holds is named by its stored `path`. Omitted keeps the files the
   // reply holds; an empty list drops them all.
   attachments: z.array(ReplyAttachmentInput).optional(),
+  // As in reply.submit. Omitted keeps the flag the reply holds.
+  asks_question: z.boolean().optional(),
 });
 export type ReplyReplaceParams = z.infer<typeof ReplyReplaceParams>;
 
@@ -175,6 +179,12 @@ export type ReplyReplaceParams = z.infer<typeof ReplyReplaceParams>;
 // reply states").
 export const CaseDismissParams = z.object({ case_id: z.string().min(1) });
 export type CaseDismissParams = z.infer<typeof CaseDismissParams>;
+// case.mark_answer_seen (WAG-431): the human saw the answer to their question. Clears answer_unread; returns the Case.
+export const CaseMarkAnswerSeenParams = z.object({ case_id: z.string().min(1) });
+export type CaseMarkAnswerSeenParams = z.infer<typeof CaseMarkAnswerSeenParams>;
+// questions.list (WAG-431): the questions the human asked in replies. project_id filters by project.
+export const QuestionsListParams = z.object({ project_id: z.string().optional() });
+export type QuestionsListParams = z.infer<typeof QuestionsListParams>;
 // case.change_mind (WAG-412): "Change my mind" on a case a rule decided. The case becomes a normal open ask again
 // (needs_you), so the person picks another option in the usual pane and the pick goes to the agent as a normal reply.
 export const CaseChangeMindParams = z.object({ case_id: z.string().min(1) });
@@ -645,8 +655,6 @@ export type CaseWaitReply = z.infer<typeof CaseWaitReply>;
 // case.update mirrors waggle_update and returns the updated case. `words_warning`
 // (HAIL-140) carries the one line waggle_update appends when the new proposal
 // breaks an ASD-STE100 limit in "asd" mode; null otherwise.
-export const CaseUpdateParams = KnockUpdateInput;
-export type CaseUpdateParams = z.infer<typeof CaseUpdateParams>;
 export const CaseUpdateResult = Case.extend({
   words_warning: z.string().nullable(),
   // WAG-394: one plain line when reply_to_comment could not be posted. Absent or null otherwise.

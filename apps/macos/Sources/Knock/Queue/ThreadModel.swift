@@ -40,6 +40,9 @@ enum ThreadStep: Equatable, Sendable {
         let at: Date
         /// A progress note (waggle_update with `working: true`): the Conversation tab folds it into "Worked: N steps".
         var isWorking = false
+        /// The answer to a question you asked in a reply (waggle_update `answer`), and that question's note.
+        var answer: String? = nil
+        var answerQuestion: String? = nil
     }
 
     case asked(Asked)
@@ -133,7 +136,8 @@ extension CaseDetail {
                 let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 steps.append(.updated(.init(
                     message: text, revision: revision, at: messageAt,
-                    isWorking: message.working ?? (!workingNoteText.isEmpty && text == workingNoteText))))
+                    isWorking: message.working ?? (!workingNoteText.isEmpty && text == workingNoteText),
+                    answer: message.answer, answerQuestion: AnswerCardModel.question(for: message, in: replies))))
             }
         }
         let hasArtifact: Bool

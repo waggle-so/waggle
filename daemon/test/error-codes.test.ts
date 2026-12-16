@@ -226,3 +226,12 @@ describe("a real shim", () => {
     expect(await lastRow(1)).toMatchObject({ result: "error_artifact", error_code: "bundle_dir_not_found" });
   });
 });
+
+describe("answer error codes (WAG-431)", () => {
+  test("question_unanswered and answer_is_a_pointer are caller errors with a code per RPC code", () => {
+    expect(errorKind("question_unanswered")).toBe("error_invalid");
+    expect(errorKind("answer_is_a_pointer")).toBe("error_invalid");
+    expect(errorCodeOf(new DaemonRpcError(-32011, "x"))).toBe("question_unanswered");
+    expect(errorCodeOf(new DaemonRpcError(-32012, "x"))).toBe("answer_is_a_pointer");
+  });
+});

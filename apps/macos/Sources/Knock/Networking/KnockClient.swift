@@ -436,6 +436,7 @@ extension KnockClient {
         leaning: [String]? = nil,
         ruledOut: [String]? = nil,
         attachments: [ReplyAttachmentInput]? = nil,
+        asksQuestion: Bool,
         timeout: Duration? = nil
     ) async throws -> Reply {
         try await call(
@@ -456,7 +457,8 @@ extension KnockClient {
                 edit: edit,
                 leaning: leaning,
                 ruledOut: ruledOut,
-                attachments: attachments
+                attachments: attachments,
+                asksQuestion: asksQuestion
             ),
             timeout: timeout ?? (captures.isEmpty ? KnockClient.defaultRequestTimeout : .seconds(30))
         )
@@ -486,7 +488,8 @@ extension KnockClient {
         answers: [PointAnswer]? = nil,
         itemAnswers: [ItemAnswer]? = nil,
         edit: ReplyEditRef? = nil,
-        attachments: [ReplyAttachmentInput]? = nil
+        attachments: [ReplyAttachmentInput]? = nil,
+        asksQuestion: Bool
     ) async throws -> Reply {
         try await call(
             "reply.replace",
@@ -501,7 +504,8 @@ extension KnockClient {
                 answers: answers,
                 itemAnswers: itemAnswers,
                 edit: edit,
-                attachments: attachments
+                attachments: attachments,
+                asksQuestion: asksQuestion
             )
         )
     }
@@ -518,6 +522,18 @@ extension KnockClient {
     /// prior status for a later `caseRestore`.
     func caseDismiss(caseId: String) async throws -> Case {
         try await call("case.dismiss", params: CaseDismissParams(caseId: caseId))
+    }
+
+    /// The human saw the answer to their question: clears `answerUnread` and returns the case.
+    func caseMarkAnswerSeen(caseId: String) async throws -> Case {
+        try await call("case.mark_answer_seen", params: CaseMarkAnswerSeenParams(caseId: caseId))
+    }
+
+    /// The questions the human asked in replies, newest first. `projectId` is the task's project NAME (the daemon
+    /// names the field `project_id`, but it matches `Case.project`, not an id); `nil` lists every project.
+    func questionsList(projectId: String?) async throws -> [ReplyQuestion] {
+        let result: QuestionsListResult = try await call("questions.list", params: QuestionsListParams(projectId: projectId))
+        return result.questions
     }
 
     /// The Undo half of `caseDismiss` (HAIL-32): clears `dismissedAt` and

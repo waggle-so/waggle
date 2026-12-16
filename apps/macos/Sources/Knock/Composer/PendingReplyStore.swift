@@ -35,6 +35,8 @@ struct PendingReply: Codable, Equatable, Sendable {
     var ruledOut: [String]? = nil
     /// The files staged for this reply (WAG-345); `nil` for none. Saved so a retry sends them again.
     var attachments: [ReplyAttachmentInput]? = nil
+    /// The reply asks a question the agent must answer. Always sent, true or false; a file saved before this field existed reads false.
+    var asksQuestion: Bool = false
 
     private enum CodingKeys: String, CodingKey {
         case attachments
@@ -46,6 +48,7 @@ struct PendingReply: Codable, Equatable, Sendable {
         case editRevision = "edit_revision"
         case choice, choices, answers, message, comments, captures, intent, format
         case itemAnswers = "item_answers"
+        case asksQuestion = "asks_question"
     }
 
     init(
@@ -54,8 +57,9 @@ struct PendingReply: Codable, Equatable, Sendable {
         format: ReplyFormat? = nil,
         optionsSet: String? = nil, choices: [String]? = nil, editRevision: Int? = nil,
         answers: [PointAnswer]? = nil, leaning: [String]? = nil, ruledOut: [String]? = nil,
-        itemAnswers: [ItemAnswer]? = nil, attachments: [ReplyAttachmentInput]? = nil
+        itemAnswers: [ItemAnswer]? = nil, attachments: [ReplyAttachmentInput]? = nil, asksQuestion: Bool = false
     ) {
+        self.asksQuestion = asksQuestion
         self.attachments = attachments
         self.itemAnswers = itemAnswers
         self.leaning = leaning
@@ -92,6 +96,7 @@ struct PendingReply: Codable, Equatable, Sendable {
         leaning = try c.decodeIfPresent([String].self, forKey: .leaning)
         ruledOut = try c.decodeIfPresent([String].self, forKey: .ruledOut)
         attachments = try c.decodeIfPresent([ReplyAttachmentInput].self, forKey: .attachments)
+        asksQuestion = try c.decodeIfPresent(Bool.self, forKey: .asksQuestion) ?? false
     }
 }
 
