@@ -99,6 +99,8 @@ struct OnboardingModelTests {
             "ok    Claude Code MCP server registered",
             "ok    codex found",
             "ok    Codex MCP server registered",
+            "ok    omp found",
+            "ok    omp MCP server registered",
         ])
         let model = makeModel(runner: runner)
 
@@ -111,7 +113,7 @@ struct OnboardingModelTests {
             Issue.record("expected .loaded")
             return
         }
-        #expect(rows.map(\.runtime) == [.claude, .codex])
+        #expect(rows.map(\.runtime) == [.claude, .codex, .omp])
         #expect(rows.allSatisfy { $0.status == .connected })
         // Step 1's own "reachable once connected" gate, not an automatic
         // advance (contract: "Continue is enabled once at least one

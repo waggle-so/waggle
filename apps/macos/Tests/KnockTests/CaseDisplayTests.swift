@@ -217,6 +217,7 @@ struct CaseDisplayTests {
     @Test func runtimeDisplayNames() {
         #expect(Runtime.claude.displayName == "Claude Code")
         #expect(Runtime.codex.displayName == "Codex")
+        #expect(Runtime.omp.displayName == "omp")
     }
 
     @Test func collapsesTheBreadcrumbWhenTheTaskNameDuplicatesTheProject() {

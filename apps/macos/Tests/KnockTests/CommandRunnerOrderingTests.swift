@@ -57,6 +57,8 @@ struct CommandRunnerOrderingTests {
         echo "ok    Claude Code MCP server registered"
         echo "ok    codex found"
         echo "ok    Codex MCP server registered"
+        echo "ok    omp found"
+        echo "ok    omp MCP server registered"
         """
 
     private static func runner(_ script: URL, timeoutSeconds: Double = 20) -> ProcessCommandRunner {
@@ -79,7 +81,7 @@ struct CommandRunnerOrderingTests {
                 if let check = DoctorLineParser.parse(line) { checks.append(check) }
             })
             #expect(code == 0)
-            #expect(checks.count == 204)
+            #expect(checks.count == 206)
             for runtime in Runtime.allCases {
                 #expect(OnboardingModel.status(for: runtime, in: checks) == .connected)
             }
@@ -110,7 +112,7 @@ struct CommandRunnerOrderingTests {
         #expect(counts.count == 50)
         for item in counts {
             #expect(item?.0 == 0)
-            #expect(item?.1 == 204)
+            #expect(item?.1 == 206)
         }
     }
 

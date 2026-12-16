@@ -26,10 +26,11 @@ export type ReplyApplyState = z.infer<typeof ReplyApplyState>;
 export const SessionState = z.enum(["live", "disconnected", "ended"]);
 export type SessionState = z.infer<typeof SessionState>;
 
-// The connector a session and its cases came through (KNOCK-20). The shim
-// reads KNOCK_RUNTIME and defaults unknown or missing values to "claude" for
-// older registrations, so this stays a closed two-value enum.
-export const Runtime = z.enum(["claude", "codex"]);
+// The connector a session and its cases came through (KNOCK-20; omp added for
+// the oh-my-pi runtime, same shim plus hooks, no wake and no transcript). The
+// shim reads KNOCK_RUNTIME and defaults unknown or missing values to "claude"
+// for older registrations, so this stays a closed enum.
+export const Runtime = z.enum(["claude", "codex", "omp"]);
 export type Runtime = z.infer<typeof Runtime>;
 
 // Events streamed over events.subscribe (docs/protocol-mvp.md "Events").
@@ -240,7 +241,9 @@ export const UsageLaunchTarget = z.enum([
 ]);
 export const UsageFold = z.enum(["queue", "ask", "both"]);
 export const UsageStartedLine = z.enum(["connect", "job", "decision", "talk", "notifications", "design_kit"]);
-export const UsageAgent = z.enum(["claude", "codex"]);
+// The agent an onboarding step connected. Grows with Runtime: it names the
+// same three runtimes the daemon knows (omp support).
+export const UsageAgent = z.enum(["claude", "codex", "omp"]);
 // The quick asks of "Ask for more detail", by what they ask for, and the typed one ("Something else").
 export const UsageDetailPick = z.enum(["tradeoffs", "prototype", "numbers", "example", "something_else", "screenshots", "how_it_works"]);
 // The quick reply chips above the input (WAG-411 pass 2), by code only, never their text.

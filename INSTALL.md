@@ -12,11 +12,12 @@ output. Do not skip a step.
 sw_vers -productVersion        # macOS
 claude --version               # Claude Code, if you use it
 codex --version                # Codex, if you use it
+omp --version                  # omp, if you use it
 bun --version                  # only for building from source
 xcode-select -p                # only for building from source
 ```
 
-Expect: macOS 14.0 or later; a Claude Code or Codex version (you need at least one, not both);
+Expect: macOS 14.0 or later; a Claude Code, Codex or omp version (you need at least one, not all);
 Bun 1.3 or later; a developer tools path.
 
 ## 2. Get Waggle
@@ -57,7 +58,7 @@ Check: `waggle --version`. Expect: the version of the release you downloaded (fo
 
 ## 4. Connect your agent
 
-Waggle supports Claude Code and Codex, through the same `waggle mcp` shim. Connect the one (or both)
+Waggle supports Claude Code, Codex and omp, through the same `waggle mcp` shim. Connect the ones
 you use:
 
 ```bash
@@ -90,8 +91,30 @@ Registered Codex MCP server waggle.
 Check: `waggle doctor`. Expect an `ok` line for each of `codex found` and `Codex MCP server
 registered`.
 
+```bash
+waggle install omp
+```
+
+This registers the same shim with omp (the oh-my-pi coding agent) and installs the Waggle omp
+extension from the app bundle. The MCP server goes into omp's own config, `<agentDir>/mcp.json`,
+where `<agentDir>` is `$PI_CODING_AGENT_DIR` if set, else `~/.omp/agent`; the extension is copied to
+`<agentDir>/extensions/waggle/`. Named omp profiles are not covered. It prints:
+
+```
+Registered omp MCP server waggle.
+Installed the Waggle omp extension 0.1.0.
+```
+
+Run it again with nothing changed and it prints `omp MCP server waggle is already registered.`
+omp also reads the `waggle` server entries it imports from your Claude Code and Codex configs, but
+its own config wins on the same name (first definition wins), so an omp session always uses the
+entry this install wrote.
+
+Check: `waggle doctor`. Expect an `ok` line for each of `omp found`, `omp MCP server registered` and
+`omp installed as plugin` (or `omp installed as MCP entry` when the bundled extension is missing).
+
 Run `waggle install` with no argument to connect every agent Waggle finds on your PATH in one step;
-neither is required, and a missing one prints `Skipped <name>: not found on PATH.`
+none is required, and a missing one prints `Skipped <name>: not found on PATH.`
 
 Either way, `waggle install` does not install a background service or a login item. The service
 starts on demand: the first `waggle_ask` from an agent, or opening the app, starts it.
@@ -107,10 +130,12 @@ ok    claude found
 ok    Claude Code MCP server registered
 skip  codex found  (fix: install Codex)
 skip  Codex MCP server registered  (fix: install Codex first)
+skip  omp found  (fix: install omp)
+skip  omp MCP server registered  (fix: install omp first)
 ```
 
 `waggle doctor` warns when the registered MCP path does not exist, for example after an update moved
-the app. Reinstall with `waggle install claude` if you see that warning.
+the app. Reinstall with `waggle install <agent>` (`claude`, `codex` or `omp`) if you see that warning.
 
 ## 5. What your agents are told
 
@@ -164,10 +189,10 @@ Call waggle_guide for deeper guidance: asks, artifacts, reviews, plans, replies.
 
 </details>
 
-Waggle also appends one short paragraph to this text, chosen by which agent connected (Claude Code or
-Codex): see `waggle_guide` and the per-agent notes in `docs/protocol-mvp.md`.
+Waggle also appends one short paragraph to this text, chosen by which agent connected (Claude Code,
+Codex or omp): see `waggle_guide` and the per-agent notes in `docs/protocol-mvp.md`.
 
-Check: `waggle doctor`. Expect: an `ok` line `agent instructions v8`.
+Check: `waggle doctor`. Expect: an `ok` line `agent instructions v11`.
 
 ## 6. Open the app
 
@@ -199,7 +224,7 @@ session.`
 
 ## 8. Use it with a real agent
 
-In any Claude Code or Codex session, ask the agent to use Waggle when it needs you, for example:
+In any Claude Code, Codex or omp session, ask the agent to use Waggle when it needs you, for example:
 
 > When you need a decision or want me to review something, use the `waggle_ask` tool. Always include
 > your recommendation and why.
@@ -243,7 +268,8 @@ open ~/Applications/Waggle.app
 In Claude Code, run `/mcp` → **waggle** → **Reconnect** so the session picks up the running
 service. Then check `waggle doctor`. Its `sessions` section shows which agent sessions Waggle sees
 right now: one `ok` line per connected session (for example `ok    Claude Code · waggle · main ·
-connected 2h`), or a warning when none is connected:
+connected 2h`; an omp session's line starts with its display name, `omp`), or a warning when none
+is connected:
 
 ```
 warn  no agent session connected: start Claude Code, or run /mcp → waggle → Reconnect
@@ -285,11 +311,13 @@ rm -rf ~/Applications/Waggle.app ~/.local/bin/waggle
 ```
 Removed Claude Code MCP server waggle.
 Codex MCP server waggle was not registered.
+Removed omp MCP server waggle.
 dev.limone.knock.daemon was not installed.
 ```
 
 `--purge` deletes `~/Library/Application Support/Knock` after a `y/N` prompt; `--yes` skips the
 prompt.
 
-Check: `claude mcp list | grep -E 'waggle|knock'` and `codex mcp list | grep -E 'waggle|knock'`. Expect: no output from
-either.
+Check: `claude mcp list | grep -E 'waggle|knock'`, `codex mcp list | grep -E 'waggle|knock'` and
+`grep -n waggle ~/.omp/agent/mcp.json`. Expect: no output from any of them. `waggle uninstall` also
+removes the extension it copied to omp, `<agentDir>/extensions/waggle/`.

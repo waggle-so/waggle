@@ -63,9 +63,11 @@ final class AgentRuleModel: ObservableObject {
     var isWorking: Bool { phase == .adding || phase == .removing }
 
     /// The agents whose config folder exists on this Mac, in a fixed order.
+    /// omp writes its block to RULES.md (omp runtime contract); an older
+    /// binary never reports it, so the fixed name alone changes nothing.
     var presentAgents: [(name: String, agent: AgentRuleReport.Agent)] {
         guard let report else { return [] }
-        return ["claude", "codex"].compactMap { name in
+        return ["claude", "codex", "omp"].compactMap { name in
             guard let agent = report.agents[name], agent.present else { return nil }
             return (name, agent)
         }

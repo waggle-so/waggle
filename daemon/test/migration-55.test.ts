@@ -18,9 +18,12 @@ test("migration 55 keeps the usage rows and takes the quick reply words", () => 
     `INSERT INTO usage (event, hour, n, variant, format) VALUES ('detail_format_picked', '2026-10-27T10:00:00.000Z', 1, 'how_it_works', 'none')`,
   );
   expect(() => db.exec(`INSERT INTO usage (event, hour, variant) VALUES ('quick_reply_picked', 'h', 'lets_discuss')`)).toThrow();
-  const before = db.query(`SELECT * FROM usage ORDER BY hour`).all();
+  // Migration 56 later adds category and rule_id to usage; compare only the columns this
+  // migration knew, so a SELECT * before and after does not trip over the later columns.
+  const cols = "event, hour, n, duration_s, kind, artifact_kind, outcome, source, project_h, after_s, variant, ask_h, intent, format, stage, note";
+  const before = db.query(`SELECT ${cols} FROM usage ORDER BY hour`).all();
   migrate(db);
-  expect(db.query(`SELECT * FROM usage ORDER BY hour`).all()).toEqual(before);
+  expect(db.query(`SELECT ${cols} FROM usage ORDER BY hour`).all()).toEqual(before);
   for (const word of ["lets_discuss", "my_comments", "show_more"]) {
     db.exec(`INSERT INTO usage (event, hour, variant) VALUES ('quick_reply_picked', 'h', '${word}')`);
   }

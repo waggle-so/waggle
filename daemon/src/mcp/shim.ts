@@ -250,8 +250,8 @@ export function runMcp(): Promise<number> {
 }
 
 // HAIL-163: a session that is not Claude Code (the Claude desktop app, Cowork): no CLAUDE_CODE_*
-// variable, no nudge. It gets the desktop flavour of the instructions and the guide. Codex has its
-// own note and keeps it.
+// variable, no nudge. It gets the desktop flavour of the instructions and the guide. Codex and omp
+// have their own note and keep it.
 export function isDesktopSession(
   state: { runtime: Runtime; nudge: { canNudge: boolean }; clientName?: string | null },
   env: NodeJS.ProcessEnv = process.env,
@@ -1098,13 +1098,21 @@ export function withSharedComments(content: McpContent[], shared: SharedForShim[
 }
 
 // HAIL-181: how long one waggle_ask / waggle_check waits. KNOCK_ASK_WAIT_MS wins. Claude Code waits
-// 9 minutes, kept 30 s under MCP_TOOL_TIMEOUT when that is set (never below 50 s). Every other
-// client, and an unknown one, keeps 50 s.
+// 9 minutes, kept 30 s under MCP_TOOL_TIMEOUT when that is set (never below 50 s). omp's MCP request
+// timeout is OMP_MCP_TIMEOUT_MS when the operator sets one (0 disables the timeout). Leave 5 s
+// for work before and after the wait. With 5 s or less, make one immediate check for a reply.
 export function waitMsFor(
   state: { runtime: Runtime; nudge: { canNudge: boolean }; clientName?: string | null; waitOverrideMs: number | null },
   env: NodeJS.ProcessEnv = process.env,
 ): number {
   if (state.waitOverrideMs !== null) return state.waitOverrideMs;
+  if (state.runtime === "omp") {
+    const limit = Math.floor(Number(env.OMP_MCP_TIMEOUT_MS));
+    if (Number.isFinite(limit) && limit > 0) {
+      return Math.max(1, Math.min(DEFAULT_WAIT_MS, limit - 5_000));
+    }
+    return DEFAULT_WAIT_MS;
+  }
   if (!isClaudeCodeSession(state, env)) return DEFAULT_WAIT_MS;
   const limit = Number(env.MCP_TOOL_TIMEOUT);
   if (Number.isFinite(limit) && limit > 0) {
@@ -1311,23 +1319,29 @@ function isPending(result: unknown): result is { status: "pending"; case_id: str
   );
 }
 
-// Reads KNOCK_RUNTIME, set by `waggle install claude|codex` (docs/protocol-mvp.md
+// Reads KNOCK_RUNTIME, set by `waggle install claude|codex|omp` (docs/protocol-mvp.md
 // "MCP tools"). Unknown or missing values default to "claude" so a shim
 // registered before KNOCK-20 still labels its cases correctly.
 function readRuntime(): Runtime {
-  return process.env.KNOCK_RUNTIME?.trim().toLowerCase() === "codex" ? "codex" : "claude";
+  const value = process.env.KNOCK_RUNTIME?.trim().toLowerCase();
+  return value === "codex" ? "codex" : value === "omp" ? "omp" : "claude";
 }
 
 // Claude Code sets CLAUDE_CODE_SESSION_ID. Codex documents no session variable for an MCP
 // server subprocess (checked against codex-cli 0.154.0). HAIL-137: Codex sets CODEX_THREAD_ID
 // in the shell tool; if it also reaches this process, it is the id the Codex plugin's hooks
-// report as `session_id`, so the shim uses it. Otherwise a Codex session gets a generated
-// UUID, and the daemon matches the hooks to it by folder (server.ts resolveHookSession).
+// report as `session_id`, so the shim uses it. omp passes no session variable to an MCP server
+// either (checked against omp 18.16.0), so an omp session, like a Codex session without
+// CODEX_THREAD_ID, gets a generated UUID, and the daemon matches the hooks to it by folder
+// (server.ts resolveHookSession).
 function readSessionId(runtime: Runtime): string {
   if (runtime === "claude") {
     return process.env.CLAUDE_CODE_SESSION_ID?.trim() || randomUUID();
   }
-  return process.env.CODEX_THREAD_ID?.trim() || randomUUID();
+  if (runtime === "codex") {
+    return process.env.CODEX_THREAD_ID?.trim() || randomUUID();
+  }
+  return randomUUID();
 }
 
 // Test-only (KNOCK_SHIM_FIRST_CREATE_TIMEOUT_MS): a short timeout for the first case.create attempt,

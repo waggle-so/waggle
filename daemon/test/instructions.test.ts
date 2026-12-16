@@ -133,16 +133,20 @@ describe("MCP_INSTRUCTIONS copies", () => {
 // three-copy drift test above - the app panel and INSTALL.md show the common
 // text only, since neither knows which runtime it is talking to.
 describe("per-agent notes", () => {
-  test("claude and codex each get a distinct, short paragraph", () => {
+  test("each runtime gets a distinct, short paragraph", () => {
     expect(RUNTIME_NOTES.claude).not.toBe(RUNTIME_NOTES.codex);
+    expect(RUNTIME_NOTES.codex).not.toBe(RUNTIME_NOTES.omp);
     expect(RUNTIME_NOTES.claude.length).toBeLessThan(500);
     expect(RUNTIME_NOTES.codex.length).toBeLessThan(500);
+    expect(RUNTIME_NOTES.omp.length).toBeLessThan(500);
   });
 
   test("instructionsFor appends the matching runtime's note after the common text", () => {
     expect(instructionsFor("claude")).toBe(`${MCP_INSTRUCTIONS}\n\n${RUNTIME_NOTES.claude}`);
     expect(instructionsFor("codex")).toBe(`${MCP_INSTRUCTIONS}\n\n${RUNTIME_NOTES.codex}`);
+    expect(instructionsFor("omp")).toBe(`${MCP_INSTRUCTIONS}\n\n${RUNTIME_NOTES.omp}`);
     expect(instructionsFor("claude")).not.toContain(RUNTIME_NOTES.codex);
-    expect(instructionsFor("codex")).not.toContain(RUNTIME_NOTES.claude);
+    expect(instructionsFor("codex")).not.toContain(RUNTIME_NOTES.omp);
+    expect(instructionsFor("omp")).not.toContain(RUNTIME_NOTES.claude);
   });
 });

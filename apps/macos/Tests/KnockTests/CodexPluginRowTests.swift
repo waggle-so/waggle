@@ -40,4 +40,30 @@ struct CodexPluginRowTests {
     @Test func launchRefreshRunsForCodexToo() {
         #expect(PluginRefresh.codexArguments == ["install", "codex", "--refresh"])
     }
+
+    // The omp runtime contract: the app parses the same doctor labels for omp.
+    @Test func ompDoctorLabelsMapToPluginStates() {
+        let installed = checks([
+            "ok    omp found",
+            "ok    omp MCP server registered",
+            "ok    omp installed as plugin",
+        ])
+        #expect(OnboardingModel.pluginState(for: .omp, in: installed) == .plugin)
+        #expect(OnboardingModel.status(for: .omp, in: installed) == .connected)
+
+        let withOldEntry = checks([
+            "ok    omp MCP server registered",
+            "ok    omp installed as plugin",
+            "fail  omp runs Waggle twice (the plugin and an older MCP entry)  (fix: waggle install omp)",
+        ])
+        #expect(OnboardingModel.pluginState(for: .omp, in: withOldEntry) == .pluginWithOldEntry)
+
+        let mcpOnly = checks([
+            "ok    omp found",
+            "ok    omp MCP server registered",
+            "ok    omp installed as MCP entry",
+            "ok    omp can install the Waggle plugin",
+        ])
+        #expect(OnboardingModel.pluginState(for: .omp, in: mcpOnly) == .none)
+    }
 }

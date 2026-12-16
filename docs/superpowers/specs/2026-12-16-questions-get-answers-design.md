@@ -39,7 +39,7 @@ with an alert, and can find later.
 - Chat connectors (Telegram, Slack) have no chip. The daemon sets `asks_question` when the reply note
   contains "?".
 
-### Store (migration 61)
+### Store (migration 62)
 
 - `replies.asks_question INTEGER NOT NULL DEFAULT 0`
 - `replies.answered_at TEXT NULL`: the time of the agent message that answered it.
@@ -151,7 +151,7 @@ The approved screens: `.scratch/answers-design/step1-you-reply.png`, `step2-agen
 - Daemon: schema accepts `answer` with `working` and `done`; refusal -32011 with the quoted note;
   pointer guard -32012 for short pointers, allowed for long answers; `answered_at` set; `answer_unread`
   set and cleared; connector replies with "?" set `asks_question`; old shim gets no refusal;
-  `questions.list` order and limit; migration 61 on a copy of an old db.
+  `questions.list` order and limit; migration 62 on a copy of an old db.
 - App: chip follows "?" until clicked; answer card renders in done and working messages; Questions
   list sections and empty state; snapshot tests with `KNOCK_HOME` in a temp folder.
 - Relay and site: no change.

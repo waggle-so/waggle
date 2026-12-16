@@ -302,4 +302,5 @@ struct UsageRecord: Encodable, Equatable, Sendable {
 enum Runtime: String, Codable, Sendable, CaseIterable {
     case claude
     case codex
+    case omp
 }

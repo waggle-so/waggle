@@ -8,7 +8,7 @@ import { runRule } from "../src/cli/rule";
 // WAG-265: the optional Waggle rule in CLAUDE.md and AGENTS.md. Everything runs under a temp HOME.
 
 const dirs: string[] = [];
-const saved = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, CODEX_HOME: process.env.CODEX_HOME };
+const saved = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, CODEX_HOME: process.env.CODEX_HOME, PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR, PI_CONFIG_DIR: process.env.PI_CONFIG_DIR };
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
   for (const [k, v] of Object.entries(saved)) {
@@ -105,24 +105,40 @@ describe("the Waggle rule block", () => {
     process.env.HOME = home;
     delete process.env.CLAUDE_CONFIG_DIR;
     delete process.env.CODEX_HOME;
+    delete process.env.PI_CODING_AGENT_DIR;
+    delete process.env.PI_CONFIG_DIR;
     expect(rulePath("claude")).toBe(join(home, ".claude", "CLAUDE.md"));
     expect(rulePath("codex")).toBe(join(home, ".codex", "AGENTS.md"));
     expect(rulePath("claude", { CLAUDE_CONFIG_DIR: "/x/c" })).toBe("/x/c/CLAUDE.md");
     expect(rulePath("codex", { CODEX_HOME: "/x/o" })).toBe("/x/o/AGENTS.md");
   });
-});
 
-describe("waggle rule", () => {
+  // omp support: RULES.md in the omp agent dir, from PI_CODING_AGENT_DIR, else agent/ under
+  // PI_CONFIG_DIR, else under ~/.omp.
+  test("the omp rule path follows the agent dir env vars", () => {
+    const home = tmp();
+    process.env.HOME = home;
+    delete process.env.PI_CODING_AGENT_DIR;
+    delete process.env.PI_CONFIG_DIR;
+    expect(rulePath("omp")).toBe(join(home, ".omp", "agent", "RULES.md"));
+    expect(rulePath("omp", { PI_CONFIG_DIR: "/x/p" })).toBe("/x/p/agent/RULES.md");
+    expect(rulePath("omp", { PI_CONFIG_DIR: "/x/p", PI_CODING_AGENT_DIR: "/x/a" })).toBe("/x/a/RULES.md");
+    expect(rulePath("omp", { PI_CODING_AGENT_DIR: " /x/a " })).toBe("/x/a/RULES.md");
+  });
+
   test("adds and removes for the named agent only, under a temp HOME", () => {
     const home = tmp();
     process.env.HOME = home;
     delete process.env.CLAUDE_CONFIG_DIR;
     delete process.env.CODEX_HOME;
+    delete process.env.PI_CODING_AGENT_DIR;
+    delete process.env.PI_CONFIG_DIR;
     mkdirSync(join(home, ".claude"));
     mkdirSync(join(home, ".codex"));
     // Never reach the real folders: stop here if a path is not under the temp HOME.
     expect(rulePath("claude").startsWith(home)).toBe(true);
     expect(rulePath("codex").startsWith(home)).toBe(true);
+    expect(rulePath("omp").startsWith(home)).toBe(true);
     const write = process.stdout.write.bind(process.stdout);
     let out = "";
     process.stdout.write = ((chunk: string) => ((out += chunk), true)) as typeof process.stdout.write;
@@ -131,14 +147,40 @@ describe("waggle rule", () => {
       const added = JSON.parse(out.trim());
       expect(added.agents.claude).toEqual({ path: join(home, ".claude", "CLAUDE.md"), present: true, state: "added" });
       expect(added.agents.codex).toBeUndefined();
+      expect(added.agents.omp).toBeUndefined();
       expect(existsSync(join(home, ".codex", "AGENTS.md"))).toBe(false);
       out = "";
       expect(runRule(["status"])).toBe(0);
       expect(JSON.parse(out.trim()).agents.codex.state).toBe("missing");
+      expect(JSON.parse(out.trim()).agents.omp.state).toBe("missing");
       expect(runRule(["remove", "claude"])).toBe(0);
       expect(existsSync(join(home, ".claude", "CLAUDE.md"))).toBe(false);
       expect(runRule(["nope"])).toBe(2);
       expect(runRule(["add", "gemini"])).toBe(2);
+    } finally {
+      process.stdout.write = write;
+    }
+  });
+
+  // omp support: add and remove write the block to the omp agent dir's RULES.md.
+  test("adds and removes the omp rule under a temp HOME", () => {
+    const home = tmp();
+    process.env.HOME = home;
+    delete process.env.CLAUDE_CONFIG_DIR;
+    delete process.env.CODEX_HOME;
+    delete process.env.PI_CODING_AGENT_DIR;
+    delete process.env.PI_CONFIG_DIR;
+    const write = process.stdout.write.bind(process.stdout);
+    let out = "";
+    process.stdout.write = ((chunk: string) => ((out += chunk), true)) as typeof process.stdout.write;
+    try {
+      expect(runRule(["add", "omp"])).toBe(0);
+      const added = JSON.parse(out.trim());
+      expect(added.agents.omp).toEqual({ path: join(home, ".omp", "agent", "RULES.md"), present: true, state: "added" });
+      expect(readFileSync(join(home, ".omp", "agent", "RULES.md"), "utf8")).toBe(`${RULE_BLOCK}\n`);
+      out = "";
+      expect(runRule(["remove", "omp"])).toBe(0);
+      expect(existsSync(join(home, ".omp", "agent", "RULES.md"))).toBe(false);
     } finally {
       process.stdout.write = write;
     }

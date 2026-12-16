@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { ompAgentDir } from "./cli/omp-paths";
 
 // WAG-265: the optional Waggle rule in the user's global agent instructions. The block sits between
 // two markers. Add appends it and never rewrites other text. Remove deletes exactly the marked
@@ -15,16 +16,20 @@ export const RULE_LINES: readonly string[] = [
 ];
 export const RULE_BLOCK = [RULE_START, ...RULE_LINES, RULE_END].join("\n");
 
-export type RuleAgent = "claude" | "codex";
-export const RULE_AGENTS: readonly RuleAgent[] = ["claude", "codex"];
+export type RuleAgent = "claude" | "codex" | "omp";
+export const RULE_AGENTS: readonly RuleAgent[] = ["claude", "codex", "omp"];
 export type RuleState = "added" | "missing" | "damaged";
 
 // Claude Code reads CLAUDE.md from CLAUDE_CONFIG_DIR, else ~/.claude. Codex reads AGENTS.md from CODEX_HOME, else ~/.codex.
+// omp reads RULES.md from its agent dir (omp support): PI_CODING_AGENT_DIR when set, else agent/
+// under PI_CONFIG_DIR, else under ~/.omp. RULES.md, not AGENTS.md: a user ~/.omp/agent/AGENTS.md would shadow
+// ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md inside omp, while an always-apply RULES.md shadows nothing.
 // HOME comes first: Bun's os.homedir() does not follow a HOME set after start, and a test must reach a temp HOME.
 export function rulePath(agent: RuleAgent, env: NodeJS.ProcessEnv = process.env): string {
   const home = env.HOME?.trim() || homedir();
   if (agent === "claude") return join(env.CLAUDE_CONFIG_DIR?.trim() || join(home, ".claude"), "CLAUDE.md");
-  return join(env.CODEX_HOME?.trim() || join(home, ".codex"), "AGENTS.md");
+  if (agent === "codex") return join(env.CODEX_HOME?.trim() || join(home, ".codex"), "AGENTS.md");
+  return join(ompAgentDir(env), "RULES.md");
 }
 
 function locate(text: string): { state: RuleState; start: number; end: number } {

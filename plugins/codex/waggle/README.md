@@ -9,7 +9,7 @@ config entry is known to work. `waggle install codex` sets up both.
 plugin.json            manifest (Agent Plugins format, OpenAI extension names the hooks)
 skills/waggle/          the ask guidance (it points to waggle_guide)
 hooks/hooks.json       SessionStart, UserPromptSubmit, PreToolUse, Stop, SessionEnd
-bin/waggle-launcher     finds the installed Waggle and runs `knock <args>`
+bin/waggle-launcher     finds the installed Waggle and runs `waggle <args>`
 ```
 
 The app ships this folder at `Contents/Resources/codex-plugin/waggle`, inside a local marketplace named

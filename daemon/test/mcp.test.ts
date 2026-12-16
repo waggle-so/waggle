@@ -178,6 +178,17 @@ describe("waggle mcp", () => {
     expect(client.getInstructions()).not.toContain(RUNTIME_NOTES.claude);
   });
 
+  // omp support: the omp shim gets its own note, not the claude or codex one.
+  test("initialize serves the omp runtime note for an omp session", async () => {
+    const { home, cwd } = setup();
+    const { client } = await startShim(home, "sess-omp", cwd, { KNOCK_RUNTIME: "omp" });
+
+    expect(client.getInstructions()).toBe(instructionsFor("omp", askAgentText(DEFAULT_ASK_PREFERENCES)));
+    expect(client.getInstructions()).toContain(RUNTIME_NOTES.omp);
+    expect(client.getInstructions()).not.toContain(RUNTIME_NOTES.claude);
+    expect(client.getInstructions()).not.toContain(RUNTIME_NOTES.codex);
+  });
+
   test("waggle_ask creates a case and returns pending with its case_id on timeout", async () => {
     const { home, cwd, store } = setup();
     const { client } = await startShim(home, "sess-a", cwd, { KNOCK_ASK_WAIT_MS: "300" });
@@ -569,6 +580,15 @@ describe("waggle mcp", () => {
     const codexPending = await codexShim.client.callTool({ name: "waggle_ask", arguments: question });
     const codexCaseId = extractCaseId(textOf(codexPending));
     expect(store.getCase(codexCaseId)!.case.runtime).toBe("codex");
+
+    // omp support: an omp shim labels its cases omp the same way.
+    const ompShim = await startShim(home, "sess-omp", cwd, {
+      KNOCK_ASK_WAIT_MS: "300",
+      KNOCK_RUNTIME: "omp",
+    });
+    const ompPending = await ompShim.client.callTool({ name: "waggle_ask", arguments: question });
+    const ompCaseId = extractCaseId(textOf(ompPending));
+    expect(store.getCase(ompCaseId)!.case.runtime).toBe("omp");
   });
 
   test("waggle_ask names the project from the git root the shim reports (HAIL-26)", async () => {

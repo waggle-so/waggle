@@ -324,6 +324,19 @@ describe("pendingText and waitMsFor", () => {
     expect(waitMsFor(s, { MCP_TOOL_TIMEOUT: "30000" })).toBe(50000);
     expect(waitMsFor(s, { MCP_TOOL_TIMEOUT: "100000000" })).toBe(540000);
   });
+
+  test("omp waits 50 s by default and leaves headroom under OMP_MCP_TIMEOUT_MS", () => {
+    const omp = { ...base, runtime: "omp" as const, clientName: "omp" };
+    expect(waitMsFor(omp, {})).toBe(50000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "0" })).toBe(50000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "not-a-number" })).toBe(50000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "60000" })).toBe(50000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "45000" })).toBe(40000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "12000" })).toBe(7000);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "5001" })).toBe(1);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "1000" })).toBe(1);
+    expect(waitMsFor(omp, { OMP_MCP_TIMEOUT_MS: "120000" })).toBe(50000);
+  });
 });
 
 describe("images only when needed (HAIL-181)", () => {

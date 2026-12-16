@@ -21,33 +21,46 @@ enum PluginRefresh {
     static let arguments = ["install", "claude", "--refresh"]
     /// HAIL-137: the same for the Codex plugin. Codex gets it only when it is installed already.
     static let codexArguments = ["install", "codex", "--refresh"]
+    // The omp extension, same rule as Codex (omp runtime contract).
+    static let ompArguments = ["install", "omp", "--refresh"]
 
     static let claudeFailureMessage = "Waggle could not update its Claude Code plugin. Run waggle install claude --refresh in a terminal."
     static let codexFailureMessage = "Waggle could not update its Codex plugin. Run waggle install codex --refresh in a terminal."
+    static let ompFailureMessage = "Waggle could not update its omp extension. Run waggle install omp --refresh in a terminal."
 
-    /// HAIL-176: the same two runs also move an installed `knock@knock` plugin (or the old Codex
-    /// entry) to `waggle@waggle`: the binary does that inside `--refresh`, so the old plugin is
+    /// HAIL-176: these runs also move an installed `knock@knock` plugin (or the old Codex entry) to `waggle@waggle`: the binary does that inside `--refresh`, so the old plugin is
     /// handled on every launch, whether or not the versions differ. It is safe to run again.
     /// Each run is logged. A failure goes to `LaunchMigrationStatus` (shown in Settings > Agents)
     /// and never stops the app.
     static func runAtLaunch(runner: OnboardingCommandRunning = ProcessCommandRunner()) {
         guard shouldRun() else { return }
         Task.detached(priority: .utility) {
-            await refreshBoth(runner: runner)
+            await refreshAll(runner: runner)
         }
     }
 
     /// The body of `runAtLaunch`, apart from the gate and the detached task so a test can await it.
-    static func refreshBoth(
+    static func refreshAll(
         runner: OnboardingCommandRunning,
         status: LaunchMigrationStatus? = nil,
         log: @escaping @Sendable (String) -> Void = { LaunchMigrationLog.append($0) }
     ) async {
         let claude = await runLogged(runner, arguments, label: "claude", log: log)
         let codex = await runLogged(runner, codexArguments, label: "codex", log: log)
+        let omp = await runLogged(runner, ompArguments, label: "omp", log: log)
         await MainActor.run {
             let target = status ?? LaunchMigrationStatus.shared
-            target.pluginFailure = claude != 0 ? claudeFailureMessage : (codex != 0 ? codexFailureMessage : nil)
+            let failure: String?
+            if claude != 0 {
+                failure = claudeFailureMessage
+            } else if codex != 0 {
+                failure = codexFailureMessage
+            } else if omp != 0 {
+                failure = ompFailureMessage
+            } else {
+                failure = nil
+            }
+            target.pluginFailure = failure
         }
     }
 

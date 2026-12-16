@@ -10,13 +10,17 @@ struct ConnectStepRulesTests {
     @Test func aFoundAgentOffersConnect() {
         #expect(ConnectStepRules.action(for: .claude, status: .notConnected) == .connect)
         #expect(ConnectStepRules.action(for: .codex, status: .notConnected) == .connect)
+        #expect(ConnectStepRules.action(for: .omp, status: .notConnected) == .connect)
     }
 
     @Test func aMissingAgentOffersGetWithItsInstallPage() {
         #expect(ConnectStepRules.action(for: .claude, status: .notInstalled) == .get(ConnectStepRules.installURL(for: .claude)))
         #expect(ConnectStepRules.action(for: .codex, status: .notInstalled) == .get(ConnectStepRules.installURL(for: .codex)))
+        #expect(ConnectStepRules.action(for: .omp, status: .notInstalled) == .get(ConnectStepRules.installURL(for: .omp)))
         #expect(ConnectStepRules.installURL(for: .claude) != ConnectStepRules.installURL(for: .codex))
         #expect(ConnectStepRules.installURL(for: .codex).scheme == "https")
+        // omp contract: CLI-only, its install page is the repo.
+        #expect(ConnectStepRules.installURL(for: .omp) == URL(string: "https://github.com/can1357/oh-my-pi")!)
     }
 
     @Test func aConnectedAgentShowsAStateNotAControl() {

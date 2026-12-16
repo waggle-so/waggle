@@ -59,6 +59,7 @@ export const AGENT_INSTRUCTIONS_VERSION = 11;
 export const RUNTIME_NOTES: Record<Runtime, string> = {
   claude: `Claude Code note: waggle_ask and waggle_check are normal tool calls. A pending result that says Waggle will wake you means you may do other work or end your turn, then call waggle_check once when the message arrives. Any other pending result: call waggle_check again right away with the same case_id, and never idle waiting.`,
   codex: `Codex note: this session's identity is generated fresh each run, not read from the environment, so it only lasts as long as this process. Keep calling waggle_check with the same case_id inside this run; a case you opened here cannot be checked from a later run.`,
+  omp: `omp note: this session's identity is generated fresh each run, not read from the environment, so it only lasts as long as this process. Keep calling waggle_check with the same case_id inside this run; a case you opened here cannot be checked from a later run. Waggle cannot wake this session, so keep checking: call waggle_check again until the reply comes, and never end your turn while an ask is open.`,
 };
 
 // The full instructions text the shim serves on initialize: the common brief

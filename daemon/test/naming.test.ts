@@ -29,6 +29,7 @@ describe("agentLabel", () => {
     expect(agentLabel("claude", "claude-ai", true)).toBe("Claude Code");
     expect(agentLabel("claude", null, null)).toBe("Claude Code");
     expect(agentLabel("codex", "codex-mcp-client", false)).toBe("Codex");
+    expect(agentLabel("omp", "omp-coding-agent", false)).toBe("omp");
   });
 });
 
