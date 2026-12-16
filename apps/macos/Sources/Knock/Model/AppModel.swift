@@ -182,7 +182,38 @@ final class AppModel: ObservableObject {
 
     /// The queue's session filter (HAIL-59): set by a session's "Show its
     /// asks in the list", cleared by the chip's Clear. Never persisted.
-    @Published var sessionFilter: SessionFilter?
+    @Published var sessionFilter: SessionFilter? {
+        didSet { if oldValue != sessionFilter { Task { await refreshReplyQuestions() } } }
+    }
+
+    // MARK: Your questions (WAG-431)
+
+    /// The questions asked in replies, newest first, for the sidebar's "Your questions" and its list.
+    @Published private(set) var replyQuestions: [ReplyQuestion] = []
+    /// The "Your questions" list is open in the main pane.
+    @Published private(set) var showsYourQuestions = false
+
+    func openYourQuestions() {
+        operatorOpenCount += 1
+        openProject = nil
+        selectedCaseId = nil
+        selectedCaseDetail = nil
+        showsYourQuestions = true
+    }
+
+    func closeYourQuestions() { showsYourQuestions = false }
+
+    /// The daemon's `project_id` is the task's project NAME. With the sidebar filtered to one session, pass that
+    /// session's project; otherwise nil lists every project.
+    var questionsProjectName: String? {
+        guard let filter = sessionFilter else { return nil }
+        return (needsYouCases + stillWaitingCases + answeredCases).first { $0.taskId == filter.taskId }?.project
+    }
+
+    func refreshReplyQuestions() async {
+        guard let list = try? await client.questionsList(projectId: questionsProjectName) else { return }
+        if list != replyQuestions { replyQuestions = list }
+    }
 
     /// The queue as shown: `needsYouCases`/`waitingOnAgentCases` narrowed to
     /// the filtered session's task, or all of them with no filter.
@@ -1152,6 +1183,7 @@ final class AppModel: ObservableObject {
         publishArtifactKinds(needsYouCases + waitingOnAgentCases)
         reconcileReminders()
         if tracksAutoDecided { await refreshAutoDecided() }
+        await refreshReplyQuestions()
         let currentIds = Set(needsYouCases.map(\.id))
         // First refresh has no earlier set, so nothing counts as an arrival then.
         let hasNewArrival = lastNeedsYouIds.map { !currentIds.subtracting($0).isEmpty } ?? false
@@ -1272,6 +1304,7 @@ final class AppModel: ObservableObject {
         operatorOpenCount += 1
         selectedCaseId = nil
         selectedCaseDetail = nil
+        showsYourQuestions = false
     }
 
     /// HAIL-113: an empty pane never sits beside a Needs you ask. HAIL-118: neither does
@@ -1427,6 +1460,7 @@ final class AppModel: ObservableObject {
         let hadUnread = unreadByCaseId[caseId] != nil && (source == .queue || source == .notification)
         operatorOpenCount += 1
         openProject = nil
+        showsYourQuestions = false
         await performOpen(caseId: caseId, source: source, autoSelectGeneration: nil)
         if hadUnread { openReviewOnComments(caseId: caseId) }
     }

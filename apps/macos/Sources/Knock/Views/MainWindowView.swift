@@ -53,6 +53,10 @@ struct MainWindowView: View {
                         onOpenCase: { id in Task { await model.open(caseId: id, source: .queue) } }
                     )
                     .id(project)
+                } else if model.showsYourQuestions {
+                    YourQuestionsView(
+                        questions: model.replyQuestions, now: model.now, onBack: model.closeYourQuestions,
+                        onOpenCase: { id in Task { await model.open(caseId: id, source: .queue) } })
                 } else if let detail = model.selectedCaseDetail, model.reviewRequestCaseId == detail.case.id {
                     // The review workspace, where comments work: opened from "Comment" or Open review.
                     reviewWorkspace(detail: detail)
@@ -113,7 +117,7 @@ struct MainWindowView: View {
         .overlay(alignment: .bottomLeading) {
             // The "Sent" toast (HAIL-79) lives in the list column, above its footer. With the list folded
             // (or no list on screen) it has no column, so it sits at the window's bottom left instead.
-            if queueFolded || model.openProject != nil || model.reviewRequestCaseId != nil {
+            if queueFolded || model.openProject != nil || model.showsYourQuestions || model.reviewRequestCaseId != nil {
                 SentToastView(model: model).padding(.leading, 2)
             }
         }
