@@ -134,12 +134,15 @@ struct ReplySubmitParams: Encodable, Sendable {
     var ruledOut: [String]? = nil
     /// Files staged in the data folder's `incoming/` (WAG-345); `nil` for none.
     var attachments: [ReplyAttachmentInput]? = nil
+    /// The human marked the reply as a question the agent must answer; `nil` leaves the key out.
+    var asksQuestion: Bool? = nil
 
     private enum CodingKeys: String, CodingKey {
         case caseId = "case_id"
         case idempotencyKey = "idempotency_key"
         case optionsSet = "options_set"
         case ruledOut = "ruled_out"
+        case asksQuestion = "asks_question"
         case choice, choices, answers, message, comments, captures, intent, format, edit, leaning, attachments
         case itemAnswers = "item_answers"
     }
@@ -208,10 +211,13 @@ struct ReplyReplaceParams: Encodable, Sendable {
     var edit: ReplyEditRef? = nil
     /// Omitted keeps the files the reply holds; an empty list drops them (WAG-345).
     var attachments: [ReplyAttachmentInput]? = nil
+    /// The human marked the reply as a question the agent must answer; `nil` leaves the key out.
+    var asksQuestion: Bool? = nil
 
     private enum CodingKeys: String, CodingKey {
         case replyId = "reply_id"
         case optionsSet = "options_set"
+        case asksQuestion = "asks_question"
         case choice, choices, answers, message, comments, captures, edit, attachments
         case itemAnswers = "item_answers"
     }
@@ -224,6 +230,28 @@ struct CaseDismissParams: Encodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case caseId = "case_id"
     }
+}
+
+// case.mark_answer_seen: the human saw the answer to their question.
+struct CaseMarkAnswerSeenParams: Encodable, Sendable {
+    let caseId: String
+
+    private enum CodingKeys: String, CodingKey {
+        case caseId = "case_id"
+    }
+}
+
+// questions.list: the questions the human asked in replies. `project_id` is the task's project NAME, not an id.
+struct QuestionsListParams: Encodable, Sendable {
+    var projectId: String? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case projectId = "project_id"
+    }
+}
+
+struct QuestionsListResult: Decodable, Sendable {
+    let questions: [ReplyQuestion]
 }
 
 // case.change_mind (WAG-412): the case a rule decided is an open ask again.

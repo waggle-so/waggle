@@ -520,6 +520,18 @@ extension KnockClient {
         try await call("case.dismiss", params: CaseDismissParams(caseId: caseId))
     }
 
+    /// The human saw the answer to their question: clears `answerUnread` and returns the case.
+    func caseMarkAnswerSeen(caseId: String) async throws -> Case {
+        try await call("case.mark_answer_seen", params: CaseMarkAnswerSeenParams(caseId: caseId))
+    }
+
+    /// The questions the human asked in replies, newest first. `projectId` is the task's project NAME (the daemon
+    /// names the field `project_id`, but it matches `Case.project`, not an id); `nil` lists every project.
+    func questionsList(projectId: String?) async throws -> [ReplyQuestion] {
+        let result: QuestionsListResult = try await call("questions.list", params: QuestionsListParams(projectId: projectId))
+        return result.questions
+    }
+
     /// The Undo half of `caseDismiss` (HAIL-32): clears `dismissedAt` and
     /// restores the case to whichever status it held right before the dismiss.
     func caseRestore(caseId: String) async throws -> Case {
