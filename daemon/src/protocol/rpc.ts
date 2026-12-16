@@ -649,8 +649,6 @@ export type CaseWaitReply = z.infer<typeof CaseWaitReply>;
 // case.update mirrors waggle_update and returns the updated case. `words_warning`
 // (HAIL-140) carries the one line waggle_update appends when the new proposal
 // breaks an ASD-STE100 limit in "asd" mode; null otherwise.
-export const CaseUpdateParams = KnockUpdateInput;
-export type CaseUpdateParams = z.infer<typeof CaseUpdateParams>;
 export const CaseUpdateResult = Case.extend({
   words_warning: z.string().nullable(),
   // WAG-394: one plain line when reply_to_comment could not be posted. Absent or null otherwise.

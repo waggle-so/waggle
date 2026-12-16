@@ -65,7 +65,7 @@ import {
   ProjectThemeToggleParams,
   KnockAskInput,
   CaseCreateParams,
-  KnockUpdateInput,
+  CaseUpdateParams,
   McpManifestParams,
   McpManifestTool,
   UsageContextParams,
@@ -117,7 +117,7 @@ import { getGuide, guideIndex } from "./guide";
 import { projectGuide } from "./guide/project";
 import { GUIDE_COMMENT_COUNT, GUIDE_DECISION_COUNT } from "./projects";
 import { askAgentText } from "./guide/asks";
-import { ChoiceNotOfferedError, FollowsCaseError, ReplacesCaseError, ReplyNotQueuedError, SESSION_RECONNECT_GRACE_S, toReplySummary } from "./store";
+import { AnswerIsAPointerError, ChoiceNotOfferedError, FollowsCaseError, QuestionUnansweredError, ReplacesCaseError, ReplyNotQueuedError, SESSION_RECONNECT_GRACE_S, toReplySummary } from "./store";
 import { isOlder } from "./version";
 
 // JSON-RPC 2.0 over a unix socket, one object per line
@@ -187,6 +187,10 @@ const ERR_REPLACES_CASE_INVALID = -32008;
 const ERR_CHOICE_NOT_OFFERED = -32009;
 // A chat connector step failed (HAIL-144). The message is plain words for the operator.
 const ERR_CONNECTOR = -32010;
+// case.update from a shim that knows answer: the newest reply asks a question and the update has no answer
+// (WAG-431), or the answer only points to the chat or terminal.
+const ERR_QUESTION_UNANSWERED = -32011;
+const ERR_ANSWER_IS_A_POINTER = -32012;
 
 // How long service.restart waits for a reply that case.wait has returned but
 // the shim has not yet acked, before it stops anyway (KNOCK-21).
@@ -1507,13 +1511,17 @@ export function startRpcServer(opts: {
     [
       "case.update",
       {
-        params: KnockUpdateInput,
+        params: CaseUpdateParams,
         handle: (p, ctx) => {
-          const input = p as KnockUpdateInput;
+          const { knows_answer, ...input } = p as CaseUpdateParams;
           const session = requireSession(store, ctx.conn);
           assertOwnCase(store, input.case_id, session.sessionId);
           store.setSessionTitle(session.sessionId, input.session_title);
-          const updated = store.updateCase(input.case_id, input, { id: session.sessionId, cwd: store.findSession(session.sessionId)?.cwd ?? "" });
+          const updated = store.updateCase(input.case_id, input, {
+            id: session.sessionId,
+            cwd: store.findSession(session.sessionId)?.cwd ?? "",
+            knowsAnswer: knows_answer === true,
+          });
           if (!updated) throw new RpcError(ERR_CASE_NOT_FOUND, "case not found");
           // WAG-267: a waggle_update on the case is visible work after its answer.
           store.markRepliesApplied(session.sessionId, input.case_id);
@@ -1756,6 +1764,10 @@ async function handleLine(
       write(socket, errorResponse(id, ERR_FOLLOWS_CASE_INVALID, err.message));
     } else if (err instanceof ReplacesCaseError) {
       write(socket, errorResponse(id, ERR_REPLACES_CASE_INVALID, err.message));
+    } else if (err instanceof QuestionUnansweredError) {
+      write(socket, errorResponse(id, ERR_QUESTION_UNANSWERED, err.message, { [ERROR_CODE_DATA_KEY]: "question_unanswered" }));
+    } else if (err instanceof AnswerIsAPointerError) {
+      write(socket, errorResponse(id, ERR_ANSWER_IS_A_POINTER, err.message, { [ERROR_CODE_DATA_KEY]: "answer_is_a_pointer" }));
     } else {
       // An unexpected error: surface the real cause in error.data.message so
       // the CLI and the shim never print a bare "Internal error" (HAIL-27). WAG-409: a coded error

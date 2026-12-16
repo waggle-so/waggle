@@ -125,6 +125,7 @@ import {
   type ReplyLike,
   type Round,
 } from "./protocol/items";
+import { isPointerAnswer } from "./protocol/answer";
 import { POINT_DEFAULT_CHOICES, pointOptionLabel } from "./protocol/nouns";
 import { DesignKit, EMPTY_DESIGN_KIT, type DesignKitChange } from "./protocol/design-kit";
 import { noteBucket, replyOutcome, UsageLogger } from "./usage";
@@ -1626,9 +1627,25 @@ export class Store {
   updateCase(
     caseId: string,
     rawInput: KnockUpdateInput,
-    session?: { id: string; cwd: string },
+    session?: { id: string; cwd: string; knowsAnswer?: boolean },
   ): (Case & { words_warning: string | null }) | null {
     if (!this.caseExists(caseId)) return null;
+    // WAG-431: the newest reply may hold an open question. Only a shim that sends knows_answer is refused
+    // for an update without answer; an old shim never is.
+    const open = this.db
+      .query(
+        `SELECT id, message FROM replies WHERE case_id = ? AND asks_question = 1 AND answered_at IS NULL
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get(caseId) as { id: string; message: string | null } | null;
+    const newest = this.db
+      .query(`SELECT id FROM replies WHERE case_id = ? ORDER BY created_at DESC LIMIT 1`)
+      .get(caseId) as { id: string } | null;
+    const openReply = open && newest && open.id === newest.id ? open : null;
+    if (rawInput.answer === undefined && openReply && session?.knowsAnswer === true) {
+      throw new QuestionUnansweredError((openReply.message ?? "").slice(0, 200));
+    }
+    if (rawInput.answer !== undefined && isPointerAnswer(rawInput.answer)) throw new AnswerIsAPointerError();
     // WAG-354: a marker that names no cited source is removed. A round with new items cites only its own
     // sources; a message-only update may also cite the sources the case already holds.
     const markers: MarkerReport = { count: 0, unknown: [], cited: [] };
@@ -1671,10 +1688,22 @@ export class Store {
       this.db.transaction(() => {
         this.db
           .query(
-            `INSERT INTO messages (id, case_id, role, text, created_at, working)
-             VALUES (?, ?, 'agent', ?, ?, ?)`,
+            `INSERT INTO messages (id, case_id, role, text, created_at, working, answer, answers_reply_id)
+             VALUES (?, ?, 'agent', ?, ?, ?, ?, ?)`,
           )
-          .run(newId("m"), caseId, input.message, now, input.working === true ? 1 : 0);
+          .run(
+            newId("m"),
+            caseId,
+            input.message,
+            now,
+            input.working === true ? 1 : 0,
+            input.answer ?? null,
+            input.answer !== undefined ? (openReply?.id ?? null) : null,
+          );
+        if (input.answer !== undefined) {
+          if (openReply) this.db.query(`UPDATE replies SET answered_at = ? WHERE id = ?`).run(now, openReply.id);
+          this.db.query(`UPDATE cases SET answer_unread = 1 WHERE id = ?`).run(caseId);
+        }
         staged.forEach((artifact, i) => {
           events.push(this.insertRevisionRow(caseId, artifact, first + i, artifacts[i]?.name).event);
         });
@@ -3572,6 +3601,23 @@ export class ChoiceNotOfferedError extends Error {
 // waggle_ask's replaces (HAIL-44) named a case that does not exist, or one
 // that belongs to another task. No case is created and the named case is
 // never withdrawn.
+export class QuestionUnansweredError extends Error {
+  constructor(note: string) {
+    super(
+      `The human asked a question in their reply: "${note}". Answer it in \`answer\`, in full, then send the update again.`,
+    );
+    this.name = "QuestionUnansweredError";
+  }
+}
+
+// An answer that only points to the chat or the terminal (WAG-431).
+export class AnswerIsAPointerError extends Error {
+  constructor() {
+    super("Write the answer itself, not where it is.");
+    this.name = "AnswerIsAPointerError";
+  }
+}
+
 export class ReplacesCaseError extends Error {
   constructor(message: string) {
     super(message);
