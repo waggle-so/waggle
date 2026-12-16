@@ -246,7 +246,7 @@ async function app(request: Request, env: Env, url: URL): Promise<Response> {
       return new Response(gone ? notFoundPage(STOPPED, "Stopped") : notFoundPage(), { status: gone ? 410 : 404, headers: htmlHeaders(env) });
     }
     const nonce = randomToken(16);
-    return new Response(casePage(c, nonce), { headers: htmlHeaders(env, nonce) });
+    return new Response(casePage(c, nonce, env.APP_ORIGIN), { headers: htmlHeaders(env, nonce) });
   }
 
   if (m === "GET" && (r = p.match(/^\/fonts\/([a-z-]+\.woff2)$/)) && FONTS[r[1]]) {

@@ -206,6 +206,41 @@ describe("content origin", () => {
     expect((await call("/d/nosuchcase")).status).toBe(404);
   });
 
+  it("gives an open link a preview card with the case title", async () => {
+    const c = await newCase();
+    const html = await (await call(`/d/${c.id}`)).text();
+    const head = html.slice(0, html.indexOf("</head>"));
+    expect(head).toContain('<meta property="og:title" content="Pricing page: flagged first?">');
+    expect(head).toContain('<meta name="twitter:title" content="Pricing page: flagged first?">');
+    expect(head).toContain('<meta property="og:image" content="https://waggle.so/og.png">');
+    expect(head).toContain('<meta name="twitter:card" content="summary_large_image">');
+    expect(head).toContain(`<meta property="og:url" content="${APP}/d/${c.id}">`);
+    expect(head).toContain("<title>Pricing page: flagged first? · Waggle</title>");
+  });
+
+  it("gives an email-only case a plain preview card and no title anywhere in the page HTML", async () => {
+    const c = await newCase("emails", ["ana@example.com"]);
+    const html = await (await call(`/d/${c.id}`)).text();
+    expect(html).not.toContain("Pricing page");
+    expect(html).toContain('<meta property="og:title" content="A decision on Waggle">');
+    expect(html).toContain('<meta property="og:description" content="Sign in with your invited email to open it.">');
+    expect(html).toContain("<title>A decision on Waggle · Waggle</title>");
+    expect(html).toContain('<h1 id="title"></h1>');
+  });
+
+  it("escapes the case title in the preview tags", async () => {
+    const me = await newUser(call, E);
+    const res = await call("/api/cases", {
+      method: "POST",
+      headers: me.bearer,
+      body: JSON.stringify({ title: 'Ship "beta" <now>?', mode: "link", owner_key_hash: await sha256Hex("k-" + crypto.randomUUID()) }),
+    });
+    const { id } = (await res.json()) as { id: string };
+    const html = await (await call(`/d/${id}`)).text();
+    expect(html).toContain('<meta property="og:title" content="Ship &quot;beta&quot; &lt;now&gt;?">');
+    expect(html).not.toContain('content="Ship "beta"');
+  });
+
   it("puts the artifact first: ask bar, latest round, earlier rounds menu, Expand", async () => {
     const c = await newCase();
     const html = await (await call(`/d/${c.id}`)).text();

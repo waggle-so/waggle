@@ -193,10 +193,42 @@ textarea:focus,input:focus{border-color:var(--honey)}
 @media (max-width:800px){.wrap:not(.xp) .frame,.wrap:not(.xp) .tb .r{display:none}.wrap:not(.xp) .viewcard{display:flex}.xp .viewcard{display:none}html,body{height:auto}body{display:block}#app{height:auto;display:block}.top{flex-wrap:wrap}h1{white-space:normal;flex-basis:calc(100% - 40px)}.wrap{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:auto;height:auto;flex:none}.side{border-left:0;border-top:1px solid var(--line)}.frame{flex:none;min-height:240px}.xp .frame{flex:1;min-height:0}.list{max-height:none;overflow:visible}.ask{max-height:none}.askbar .rec1{max-width:100%}.tb .r{margin-left:0}.nw{flex-direction:column;gap:12px}}
 `;
 
-export function casePage(c: { id: string; title: string; mode: string }, nonce: string): string {
+// The card a chat app (Telegram, Slack, iMessage) shows for a shared link (16 Dec,
+// docs/decisions/2026-12-16-shared-link-preview.md). An open link ("link") shows the case title: anyone with the
+// link can read the case already. An email-only case shows a plain Waggle card, and its page HTML carries no
+// title at all: the page script sets it after the reader signs in.
+export const PREVIEW_IMAGE = "https://waggle.so/og.png";
+export const PREVIEW_TITLE = "A decision on Waggle";
+export const PREVIEW_OPEN = "Open the link to read the options and answer.";
+export const PREVIEW_EMAILS = "Sign in with your invited email to open it.";
+
+export function previewTags(c: { id: string; title: string; mode: string }, appOrigin: string): string {
+  const open = c.mode === "link";
+  const title = open ? c.title : PREVIEW_TITLE;
+  const description = open ? `${PREVIEW_TITLE}. ${PREVIEW_OPEN}` : PREVIEW_EMAILS;
+  return [
+    `<meta name="description" content="${esc(description)}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="Waggle">`,
+    `<meta property="og:title" content="${esc(title)}">`,
+    `<meta property="og:description" content="${esc(description)}">`,
+    `<meta property="og:url" content="${esc(`${appOrigin}/d/${c.id}`)}">`,
+    `<meta property="og:image" content="${PREVIEW_IMAGE}">`,
+    `<meta property="og:image:width" content="1200">`,
+    `<meta property="og:image:height" content="630">`,
+    `<meta property="og:image:alt" content="Waggle: decisions from your agents, answered by your team">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:title" content="${esc(title)}">`,
+    `<meta name="twitter:description" content="${esc(description)}">`,
+    `<meta name="twitter:image" content="${PREVIEW_IMAGE}">`,
+  ].join("");
+}
+
+export function casePage(c: { id: string; title: string; mode: string }, nonce: string, appOrigin: string): string {
+  const shown = c.mode === "link" ? c.title : PREVIEW_TITLE;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(c.title)} · Waggle</title>${ICON_LINK}<style>${STYLE}</style></head><body>
-<header class="top">${LOGO}<h1 id="title">${esc(c.title)}</h1>
+<title>${esc(shown)} · Waggle</title>${previewTags(c, appOrigin)}${ICON_LINK}<style>${STYLE}</style></head><body>
+<header class="top">${LOGO}<h1 id="title">${c.mode === "link" ? esc(c.title) : ""}</h1>
 <span class="chip" id="mode"></span><span class="chip you" id="you" hidden></span><button class="tool" id="out" type="button" hidden>Sign out</button></header>
 <div id="app"></div>
 <script nonce="${nonce}">${CLIENT.replace("__CASE__", () => JSON.stringify(c.id)).replace("__LOGO__", () => JSON.stringify(LOGO))}</script></body></html>`;
@@ -290,6 +322,7 @@ function roundName(r){return r.label&&r.label!=="Round "+r.seq?r.label:""}
 function roundTitle(r){var n=roundName(r);return "Round "+r.seq+(n?" · "+n:"")+(r.variant&&r.variant!=="main"?" ("+r.variant+")":"")}
 
 function draw(){
+  if(S.title){document.getElementById("title").textContent=S.title;document.title=S.title+" \u00b7 Waggle"}
   document.getElementById("mode").textContent=S.mode==="emails"?"Only listed emails":S.answer_mode==="personal_link"?"Personal links":"Anyone with the link";
   var you=document.getElementById("you");
   if(S.viewer){you.hidden=false;you.textContent=S.viewer.name+(S.viewer.kind==="guest"?" · guest":S.viewer.kind==="owner"?" · owner":"")}else you.hidden=true;
