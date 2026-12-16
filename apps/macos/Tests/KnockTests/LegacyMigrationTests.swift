@@ -201,31 +201,40 @@ struct LegacyMigrationTests {
         var all: [String] { lock.lock(); defer { lock.unlock() }; return items }
     }
 
-    @Test func theLaunchRefreshRunsBothRefreshesAndLogsThemEvenWhenOnlyTheLegacyPluginIsInstalled() async {
+    @Test func theLaunchRefreshRunsEveryRuntimeRefreshAndLogsThemEvenWhenOnlyTheLegacyPluginIsInstalled() async {
         // `--refresh` itself moves knock@knock to waggle@waggle (the binary does it), so the app
         // always runs it: there is no version check that could skip the move.
-        let runner = FakeRunner(exitCodes: [0, 0])
+        let runner = FakeRunner(exitCodes: [0, 0, 0])
         let status = LaunchMigrationStatus()
         let log = LogBox()
 
-        await PluginRefresh.refreshBoth(runner: runner, status: status, log: { log.add($0) })
+        await PluginRefresh.refreshAll(runner: runner, status: status, log: { log.add($0) })
 
-        #expect(runner.calls.all == [["install", "claude", "--refresh"], ["install", "codex", "--refresh"]])
+        #expect(runner.calls.all == [
+            ["install", "claude", "--refresh"], ["install", "codex", "--refresh"], ["install", "omp", "--refresh"],
+        ])
         #expect(status.pluginFailure == nil)
         #expect(log.all.contains { $0.contains("pluginRefresh claude exit=0") })
         #expect(log.all.contains { $0.contains("pluginRefresh codex exit=0") })
+        #expect(log.all.contains { $0.contains("pluginRefresh omp exit=0") })
     }
 
-    @Test func aFailedRefreshIsRecordedForSettingsAndDoesNotStopTheSecondRun() async {
-        let runner = FakeRunner(exitCodes: [1, 0])
+    @Test func aFailedRefreshIsRecordedForSettingsAndDoesNotStopTheLaterRuns() async {
         let status = LaunchMigrationStatus()
 
-        await PluginRefresh.refreshBoth(runner: runner, status: status, log: { _ in })
+        await PluginRefresh.refreshAll(runner: FakeRunner(exitCodes: [1, 0, 0]), status: status, log: { _ in })
 
-        #expect(runner.calls.all.count == 2)
         #expect(status.pluginFailure == PluginRefresh.claudeFailureMessage)
 
-        await PluginRefresh.refreshBoth(runner: FakeRunner(exitCodes: [0, 0]), status: status, log: { _ in })
+        await PluginRefresh.refreshAll(runner: FakeRunner(exitCodes: [0, 1, 0]), status: status, log: { _ in })
+
+        #expect(status.pluginFailure == PluginRefresh.codexFailureMessage)
+
+        await PluginRefresh.refreshAll(runner: FakeRunner(exitCodes: [0, 0, 1]), status: status, log: { _ in })
+
+        #expect(status.pluginFailure == PluginRefresh.ompFailureMessage)
+
+        await PluginRefresh.refreshAll(runner: FakeRunner(exitCodes: [0, 0, 0]), status: status, log: { _ in })
         #expect(status.pluginFailure == nil)
     }
 

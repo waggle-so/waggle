@@ -1,4 +1,4 @@
-import type { Case } from "../protocol";
+import type { Case, Runtime } from "../protocol";
 
 // HAIL-231: the work and the agent in plain words, for the chat connectors. This is the TS twin of
 // the Mac app's ProjectName and ClientName (RequestRowModel.swift, CaseDisplay.swift). Keep the two
@@ -31,12 +31,16 @@ const isCowork = (name: string): boolean => {
   return lower.startsWith("local-agent-mode") || lower.includes("cowork");
 };
 
-// The agent in words: "Claude Code", "Claude app", "Cowork" or "Codex".
-export function agentLabel(runtime: string, clientName: string | null | undefined, canNudge: boolean | null | undefined): string {
-  const base = runtime === "codex" ? "Codex" : "Claude Code";
-  if (runtime !== "claude" || canNudge !== false || !clientName) return base;
-  if (clientName.toLowerCase().startsWith("claude-code")) return base;
-  return isCowork(clientName) ? "Cowork" : "Claude app";
+export function agentLabel(runtime: Runtime, clientName: string | null | undefined, canNudge: boolean | null | undefined): string {
+  switch (runtime) {
+    case "codex":
+      return "Codex";
+    case "omp":
+      return "omp";
+    case "claude":
+      if (canNudge !== false || !clientName || clientName.toLowerCase().startsWith("claude-code")) return "Claude Code";
+      return isCowork(clientName) ? "Cowork" : "Claude app";
+  }
 }
 
 // "Pricing page · Claude Code": the one plain line a chat message leads with.

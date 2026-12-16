@@ -42,7 +42,13 @@ enum NotificationBuilder {
         let body: String
         if showsQuestion {
             // HAIL-176: "Claude needs your decision: <title>" ("review" for a review), the item itself in the title.
-            let agent = knockCase.runtime == .codex ? "Codex" : "Claude"
+            // A switch, not a `== .codex` ternary: the next runtime must name itself here (omp contract).
+            let agent: String
+            switch knockCase.runtime {
+            case .claude: agent = "Claude"
+            case .codex: agent = "Codex"
+            case .omp: agent = "omp"
+            }
             title = "\(agent) needs your \(knockCase.kind == .review ? "review" : "decision"): \(knockCase.rowTitle)"
             subtitle = knockCase.runtimeLabel
             body = "\(workName(for: knockCase, task: task)) · Recommends \(AgentMarkdown.singleLine(knockCase.recommendationDisplay))"

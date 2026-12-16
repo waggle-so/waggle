@@ -59,6 +59,33 @@ struct NotificationBuilderTests {
         #expect(content.subtitle == "Codex")
     }
 
+    @Test func namesOmpInTheTitleForAnOmpCase() {
+        let task = KnockTask(id: "t_4", name: "Checkout redesign", project: "omea-web")
+        let knockCase = Case(
+            id: "c_omp",
+            taskId: "t_4",
+            kind: .question,
+            title: "Checkout layout: compact or detailed?",
+            need: "N", why: "W",
+            recommendation: "a",
+            recommendationWhy: "RW",
+            options: [Option(id: "a", label: "A · Compact")],
+            status: .needsYou,
+            hasArtifact: true,
+            runtime: .omp,
+            createdAt: "2026-09-26T10:00:00.000Z",
+            updatedAt: "2026-09-26T10:00:00.000Z"
+        )
+
+        let content = NotificationBuilder.content(
+            for: knockCase, task: task,
+            environment: [:], bundleIdentifier: TestCopyEnvironment.releaseBundleIdentifier
+        )
+
+        #expect(content.title == "omp needs your decision: Checkout layout: compact or detailed?")
+        #expect(content.subtitle == "omp")
+    }
+
     @Test func fallsBackToFreeTextRecommendationWhenNoOptionMatches() {
         let task = KnockTask(id: "t_1", name: "Card pricing", project: "weekend-league")
         let knockCase = Case(

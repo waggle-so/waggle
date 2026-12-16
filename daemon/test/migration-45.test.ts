@@ -22,10 +22,13 @@ test("migration 45 keeps the usage rows and takes the new word", () => {
             ('round_added', '2026-10-13T12:00:00.000Z', NULL, NULL, NULL, NULL, NULL, NULL, 'design')`,
   );
   expect(() => db.exec(`INSERT INTO usage (event, hour, variant) VALUES ('detail_format_picked', 'h', 'screenshots')`)).toThrow();
-  const before = db.query(`SELECT * FROM usage ORDER BY hour`).all();
+  // Migration 56 later adds category and rule_id to usage; compare only the columns this
+  // migration knew, so a SELECT * before and after does not trip over the later columns.
+  const cols = "event, hour, n, duration_s, kind, artifact_kind, outcome, source, project_h, after_s, variant, ask_h, intent, format, stage, note";
+  const before = db.query(`SELECT ${cols} FROM usage ORDER BY hour`).all();
   migrate(db);
-  expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(60);
-  expect(db.query(`SELECT * FROM usage ORDER BY hour`).all()).toEqual(before);
+  expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(61);
+  expect(db.query(`SELECT ${cols} FROM usage ORDER BY hour`).all()).toEqual(before);
   db.exec(`INSERT INTO usage (event, hour, variant) VALUES ('detail_format_picked', 'h', 'screenshots')`);
   const indexes = (db.query(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'usage'`).all() as { name: string }[]).map((r) => r.name);
   expect(indexes.sort()).toEqual(["idx_usage_ask", "idx_usage_hour"]);

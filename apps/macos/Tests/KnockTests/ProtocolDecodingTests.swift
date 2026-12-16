@@ -200,6 +200,17 @@ struct ProtocolDecodingTests {
         #expect(value.cwd == "")
     }
 
+    // The omp runtime contract: the third connector value decodes like codex.
+    @Test func decodesSessionInfoWithAnOmpRuntime() throws {
+        let json = #"""
+        {"id":"s_1","task_id":"t_9","runtime":"omp","task_name":"OME-412","project":"weekend-league",
+         "branch":"ome-412-x","cwd":"/Users/me/weekend-league","state":"live","connected_at":"2026-09-26T10:00:00Z",
+         "last_seen_at":"2026-09-26T10:41:00Z"}
+        """#
+        let value = try decode(SessionInfo.self, json)
+        #expect(value.runtime == .omp)
+    }
+
     @Test func decodesCase() throws {
         let json = #"""
         {"id":"c_01J","task_id":"t_1","kind":"review",
@@ -384,6 +395,19 @@ struct ProtocolDecodingTests {
         """#
         let value = try decode(Case.self, json)
         #expect(value.runtime == .codex)
+    }
+
+    // The omp runtime contract: the third connector value decodes like codex.
+    @Test func decodesCaseWithAnOmpRuntime() throws {
+        let json = #"""
+        {"id":"c_03L","task_id":"t_1","kind":"question",
+         "title":"Pick a layout","need":"N","why":"W",
+         "recommendation":"R","recommendation_why":"RW","options":[],
+         "status":"needs_you","has_artifact":false,"runtime":"omp",
+         "created_at":"2026-09-26T10:00:00Z","updated_at":"2026-09-26T10:41:00Z"}
+        """#
+        let value = try decode(Case.self, json)
+        #expect(value.runtime == .omp)
     }
 
     @Test func decodesReply() throws {

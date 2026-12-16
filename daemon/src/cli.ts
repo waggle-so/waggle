@@ -18,14 +18,14 @@ const USAGE = `Usage: waggle <subcommand> [args]
 Subcommands:
   daemon              Run the Waggle daemon
   mcp                 Run the MCP shim for one agent session
-  install [claude|codex]  Install one connector, or every one found on PATH
+  install [claude|codex|omp]  Install one connector, or every one found on PATH
   doctor              Check the local install
   design-helpers <status|add|remove>  Add or remove the optional Impeccable design plugin for Claude Code
   test-ask            Send a test ask
   dismiss <case-id>   Dismiss an ask, or --task "<task name>" to dismiss every
                       ask of that task (e.g. --task "Waggle test")
   rule <verb>         Add or remove the optional Waggle rule in your agent instructions (status, add, remove)
-  mod <verb>          Used by the Waggle Claude Code and Codex plugins (poll, report, usage, open, claude-hook, codex-hook)
+  mod <verb>          Used by the Waggle Claude Code and Codex plugins and the omp extension (poll, report, usage, open, claude-hook, codex-hook, omp-hook)
   report              Print a private usage summary (--tools: tool calls, add --cost for dollars; --export PATH)
   uninstall           Remove the Waggle install
 

@@ -13,8 +13,8 @@ import type { LiveState, ModEvent } from "../protocol";
 export const MOD_ATTACHED_MS = 45_000;
 // A mod that handed over a nudge has this long to take it.
 export const MOD_PICKUP_MS = 8_000;
-// HAIL-137: Codex hooks report on events and never poll, so their state stays fresh this long
-// after the last event (a long tool call sends no event while it runs).
+// HAIL-137: Codex and omp hooks report on events and never poll, so their state stays fresh this
+// long after the last event (a long tool call sends no event while it runs).
 export const HOOKS_FRESH_MS = 15 * 60_000;
 // HAIL-137: the Stop hook continues a turn at most this many times for one case.
 export const MOD_STOP_MAX_CONTINUES = 3;
@@ -30,7 +30,7 @@ interface Entry {
   lastPollAt: number;
   pendingPolls: number;
   version: string | null;
-  // True when the Codex hooks reported (no poll heartbeat).
+  // True when the Codex or omp hooks reported (no poll heartbeat).
   hooks: boolean;
 }
 
@@ -50,7 +50,7 @@ export class ModRegistry {
   // Cases whose nudge the mod took and may still report as failed.
   private handedOver = new Set<string>();
   private wakers = new Map<string, Set<() => void>>();
-  // HAIL-137: Codex hook session id -> Waggle session id, for a hook session whose id the
+  // HAIL-137: Codex/omp hook session id -> Waggle session id, for a hook session whose id the
   // shim could not share.
   private aliases = new Map<string, string>();
   private stopContinues = new Map<string, number>();
@@ -86,7 +86,7 @@ export class ModRegistry {
     return this.aliases.get(hookId) ?? hookId;
   }
 
-  // Says that `hookId` (a Codex hook session) is Waggle session `sessionId`. Live state
+  // Says that `hookId` (a hook session of the hooks' runtime) is Waggle session `sessionId`. Live state
   // reported under the hook id so far moves to the Waggle session.
   link(hookId: string, sessionId: string): void {
     if (hookId === sessionId) return;

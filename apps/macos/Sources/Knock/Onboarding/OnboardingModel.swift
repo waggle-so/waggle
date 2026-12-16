@@ -37,7 +37,7 @@ final class OnboardingModel: ObservableObject {
         case pluginWithOldEntry
     }
 
-    /// The plugin state from `waggle doctor`'s lines (Claude Code and Codex, HAIL-137).
+    /// The plugin state from `waggle doctor`'s lines (Claude Code, Codex and omp, HAIL-137).
     static func pluginState(for runtime: Runtime, in checks: [DoctorCheckResult]) -> PluginState {
         let name = runtime.displayName
         if checks.contains(where: { $0.label.hasPrefix("\(name) runs Waggle twice") && $0.status == .fail }) {

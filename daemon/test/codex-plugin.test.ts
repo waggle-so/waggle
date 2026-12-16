@@ -352,9 +352,91 @@ const question = {
 };
 
 async function codexSession(connect: () => Promise<RpcClient>, id: string, cwd = "/tmp/proj") {
+  return shimSession(connect, "codex", id, cwd);
+}
+
+async function shimSession(connect: () => Promise<RpcClient>, runtime: "codex" | "omp", id: string, cwd = "/tmp/proj") {
   const shim = await connect();
-  await shim.request("session.hello", { session_id: id, cwd, parent_pid: process.pid, runtime: "codex" });
+  await shim.request("session.hello", { session_id: id, cwd, parent_pid: process.pid, runtime });
   return shim;
+}
+
+// omp support: the omp extension's hooks run the same CLI verb shape with source omp-hooks.
+describe("waggle mod omp-hook", () => {
+  test("reports live state from the events for an omp session, with the tool name only", async () => {
+    const d = await daemon();
+    const sessions = await d.connect();
+    await shimSession(d.connect, "omp", "omp-1");
+    await ompHook(d, "UserPromptSubmit", { session_id: "omp-1", cwd: "/tmp/proj", prompt: "SECRET PROMPT TEXT" });
+    await ompHook(d, "PreToolUse", { session_id: "omp-1", cwd: "/tmp/proj", tool_name: "Bash", tool_input: { command: "echo SECRET" } });
+    const live = (await sessions.request("sessions.list", {})).result as {
+      id: string;
+      context: { live?: { phase: string; last_tool?: string; tool_count: number } | null };
+    }[];
+    const s = live.find((x) => x.id === "omp-1")!;
+    expect(s.context.live?.phase).toBe("working");
+    expect(s.context.live?.last_tool).toBe("Bash");
+    expect(s.context.live?.tool_count).toBe(1);
+    expect(JSON.stringify(s)).not.toContain("SECRET");
+    await ompHook(d, "SessionEnd", { session_id: "omp-1", cwd: "/tmp/proj" });
+    const ended = (await sessions.request("sessions.list", {})).result as {
+      id: string;
+      context?: { live?: { phase: string } | null } | null;
+    }[];
+    expect(ended.find((x) => x.id === "omp-1")!.context?.live ?? null).toBeNull();
+  });
+
+  test("Stop blocks while an omp ask is open, at most N times, and for an unpicked answer", async () => {
+    const d = await daemon();
+    const shim = await shimSession(d.connect, "omp", "omp-2");
+    const created = await shim.request("case.create", question);
+    const caseId = (created.result as { id: string }).id;
+    for (let i = 0; i < MOD_STOP_MAX_CONTINUES; i++) {
+      const r = await ompHook(d, "Stop", { session_id: "omp-2", cwd: "/tmp/proj" });
+      expect(r.code).toBe(0);
+      const out = JSON.parse(r.stdout);
+      expect(out.decision).toBe("block");
+      expect(out.reason).toBe(
+        `A Waggle ask is still open (Pick a layout). Call waggle_check with case_id ${caseId} and wait for the answer before ending your turn.`,
+      );
+    }
+    const capped = await ompHook(d, "Stop", { session_id: "omp-2", cwd: "/tmp/proj" });
+    expect(capped.stdout).toBe("");
+
+    const shim2 = await shimSession(d.connect, "omp", "omp-3");
+    const caseId2 = ((await shim2.request("case.create", question)).result as { id: string }).id;
+    const ui = await d.connect();
+    await ui.request("reply.submit", { case_id: caseId2, idempotency_key: "k1", choice: "a", comments: [], captures: [] });
+    const r = await ompHook(d, "Stop", { session_id: "omp-3", cwd: "/tmp/proj" });
+    expect(JSON.parse(r.stdout).decision).toBe("block");
+  });
+
+  test("a hook session with another id is matched by folder, only to omp sessions and never codex ones", async () => {
+    const d = await daemon();
+    const shim = await shimSession(d.connect, "omp", "omp-shim-uuid", "/tmp/only-omp");
+    await shim.request("case.create", question);
+    const r = await ompHook(d, "Stop", { session_id: "omp-hook-id-9", cwd: "/tmp/only-omp" });
+    expect(JSON.parse(r.stdout).decision).toBe("block");
+    // A codex session in the same folder never receives an omp hook's report: the hook
+    // id stands alone and Stop prints nothing.
+    await codexSession(d.connect, "codex-in-same-folder", "/tmp/only-omp");
+    const codex = await ompHook(d, "Stop", { session_id: "omp-hook-id-10", cwd: "/tmp/only-omp" });
+    expect(codex.stdout).toBe("");
+    // A different folder never matches either.
+    const far = await ompHook(d, "Stop", { session_id: "omp-hook-id-11", cwd: "/tmp/elsewhere" });
+    expect(far.stdout).toBe("");
+  });
+});
+
+interface DaemonHarness {
+  home: string;
+  mods: ModRegistry;
+  connect: () => Promise<RpcClient>;
+  hook: (event: string, payload: object) => Promise<{ code: number; stdout: string; stderr: string }>;
+}
+
+async function ompHook(d: DaemonHarness, event: string, payload: object) {
+  return knock(["mod", "omp-hook", event], { ...process.env, KNOCK_HOME: d.home, HOME: d.home, PATH: "/usr/bin:/bin" }, JSON.stringify(payload));
 }
 
 describe("waggle mod codex-hook", () => {

@@ -111,6 +111,15 @@ mkdir -p "$CODEX_DEST/waggle"
     | (cd "$CODEX_DEST/waggle" && tar -xf -)
 chmod +x "$CODEX_DEST/waggle/bin/waggle-launcher"
 
+# The Waggle omp extension ships the same way (omp support): Contents/Resources/omp-plugin
+# carries package.json and the extension in ./waggle. `waggle install omp` copies it into
+# <agent dir>/extensions/waggle.
+OMP_SRC="$ROOT/plugins/omp"
+OMP_DEST="$BUNDLE/Contents/Resources/omp-plugin"
+mkdir -p "$OMP_DEST/waggle"
+(cd "$OMP_SRC/waggle" && tar --exclude='*.test.*' --exclude='node_modules' --exclude='.DS_Store' -cf - .) \
+    | (cd "$OMP_DEST/waggle" && tar -xf -)
+
 # Sparkle.framework comes from Sparkle's SwiftPM binary target (KNOCK-21). The
 # xcframework is universal (arm64 + x86_64); take the framework out of the
 # first slice and embed it so @rpath resolves at launch.
