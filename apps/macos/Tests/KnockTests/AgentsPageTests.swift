@@ -56,6 +56,7 @@ struct AgentsPageTests {
             "ok    Claude Code MCP server registered",
             "ok    Claude Code installed as plugin",
             "skip  codex found  (fix: install Codex)",
+            "skip  omp found  (fix: install omp)",
         ])
         let agents = AgentsSettingsModel(runner: runner)
         await agents.start()

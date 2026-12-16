@@ -251,6 +251,7 @@ async function runUsage(f: Map<string, string>): Promise<number> {
 
 export async function runMod(argv: string[]): Promise<number> {
   const [verb, ...rest] = argv;
+  if (verb === "claude-hook") return runClaudeHook(rest[0]);
   if (verb === "codex-hook") return runCodexHook(rest[0]);
   if (verb === "omp-hook") return runOmpHook(rest[0]);
   const f = flags(rest);

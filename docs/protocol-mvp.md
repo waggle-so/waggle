@@ -465,8 +465,9 @@ The default is 540000 (9 minutes) for a Claude Code session and 50000 for every 
 Claude app caps a call at 60 s, Codex's `tool_timeout_sec` is 60, omp's default MCP timeout is 30 s
 but `waggle install omp` writes `"timeout": 60000` on the waggle entry, an unknown client is not
 trusted). For an omp session the shim lowers its wait when `OMP_MCP_TIMEOUT_MS` is set (the env
-var omp inherits into every MCP server, and the shim with it): a positive number gives
-`max(10000, min(50000, limit - 5000))`, so the ask always gives up 5 s before omp would.
+var omp passes to the shim). With a positive timeout in milliseconds, the wait is
+`max(1, min(50000, timeout - 5000))`. At 5 seconds or less, the shim checks for an available reply
+and returns immediately.
 Claude Code's `MCP_TOOL_TIMEOUT` is about 28 hours when unset and progress notifications do not
 extend it, so the shim sends none. When `MCP_TOOL_TIMEOUT` is set, the wait is 30 s under it, never
 below 50 s.
@@ -1692,7 +1693,8 @@ omp merges the MCP servers it imports from `~/.claude.json` and `~/.codex/config
 namespace, and its own config wins on the same name (first definition wins), so the native entry is
 what an omp session uses. `waggle uninstall` removes both. `waggle doctor` prints `ok omp installed as
 plugin` (or `... as MCP entry`) and, when the installed extension's version differs from the bundled
-one, the same differs warning the other runtimes print. Named omp profiles are not covered.
+one, the same differs warning the other runtimes print. At launch, `waggle install omp --refresh`
+updates an existing extension and leaves `mcp.json` alone. Named omp profiles are not covered.
 
 The extension's event handlers run `waggle mod omp-hook <Event>` with the same JSON on stdin as the
 Codex hooks (`{ session_id, cwd?, tool_name? }`). The verb makes one RPC and exits 0 whatever happens.
@@ -1713,8 +1715,8 @@ match; with none or two candidates it matches nothing.
 
 *Wait budget.* omp's default MCP request timeout is 30 s; `OMP_MCP_TIMEOUT_MS` (inherited by the shim)
 overrides every per-server `timeout`, and `0` disables it. The install writes `"timeout": 60000` on
-the waggle entry, so the default 50 s wait fits; with `OMP_MCP_TIMEOUT_MS` set the shim waits
-`max(10000, min(50000, limit - 5000))` (see "MCP tools", the wait paragraph).
+the waggle entry, so the default 50 s wait fits. With a positive `OMP_MCP_TIMEOUT_MS`, shorter
+timeouts shorten the wait (see "MCP tools", the wait paragraph).
 
 *Rule block.* `waggle rule add omp` writes the three-line block to `<agentDir>/RULES.md`
 (`PI_CODING_AGENT_DIR`/`PI_CONFIG_DIR` move the folder, like `CLAUDE_CONFIG_DIR` and `CODEX_HOME` do

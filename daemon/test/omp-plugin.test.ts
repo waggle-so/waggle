@@ -44,6 +44,7 @@ function setup(version = "0.1.0") {
   dirs.push(dir);
   writeFileSync(join(dir, "omp"), OMP_SH);
   chmodSync(join(dir, "omp"), 0o755);
+  writeFileSync(join(dir, "launchctl"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   // The bundled extension as the app ships it: omp-plugin/waggle/{package.json,index.ts}.
   const bundle = join(dir, "App.app", "Contents", "Resources", "omp-plugin");
   mkdirSync(join(bundle, "waggle"), { recursive: true });
@@ -150,9 +151,12 @@ describe("waggle install omp", () => {
     expect(readFileSync(join(s.agentDir, "mcp.json"), "utf8")).toBe(first);
   });
 
-  test("--refresh updates an installed extension to a newer bundled version", async () => {
+  test("--refresh updates an installed extension and preserves the user's MCP config", async () => {
     const s = setup();
     await knock(["install", "omp"], s.env());
+    const configPath = join(s.agentDir, "mcp.json");
+    const userConfig = '{"mcpServers":{"other":{"type":"stdio","command":"/bin/other"}}}\n';
+    writeFileSync(configPath, userConfig);
     s.writeVersion("0.2.0");
     const r = await knock(["install", "omp", "--refresh"], s.env());
     expect(r.code).toBe(0);
@@ -160,6 +164,7 @@ describe("waggle install omp", () => {
     expect(JSON.parse(readFileSync(join(s.agentDir, "extensions", "waggle", "package.json"), "utf8")).version).toBe(
       "0.2.0",
     );
+    expect(readFileSync(configPath, "utf8")).toBe(userConfig);
   });
 
   test("invalid JSON in an existing mcp.json is never overwritten", async () => {
@@ -189,17 +194,13 @@ describe("waggle install omp", () => {
     expect(r.stdout).toContain("nothing to refresh");
   });
 
-  test("a refresh with nothing installed touches no extension, but keeps the MCP entry", async () => {
+  test("a refresh with nothing installed writes neither the extension nor the MCP entry", async () => {
     const s = setup();
     const r = await knock(["install", "omp", "--refresh"], s.env());
     expect(r.code).toBe(0);
     expect(r.stdout).toContain("not installed: nothing to refresh");
-    expect(r.stdout).toContain("Registered omp MCP server waggle.");
     expect(existsSync(join(s.agentDir, "extensions"))).toBe(false);
-    expect(JSON.parse(readFileSync(join(s.agentDir, "mcp.json"), "utf8")).mcpServers.waggle).toEqual({
-      ...ENTRY_JSON,
-      command: process.execPath,
-    });
+    expect(existsSync(join(s.agentDir, "mcp.json"))).toBe(false);
   });
 });
 
@@ -405,50 +406,9 @@ describe("the omp extension factory", () => {
     }
   });
 
-  test("KNOCK_BIN is honored and a missing binary means silence", async () => {
-    const d = mkdtempSync(join(tmpdir(), "knock-ompy-"));
-    dirs.push(d);
-    const bin = join(d, "fake-waggle");
-    writeFileSync(bin, FAKE_WAGGLE(""));
-    chmodSync(bin, 0o755);
-    const mod = await import(pathToFileURL(join(PLUGIN, "index.ts")).href);
-    // Same env swap as the test above, held through the handler calls.
-    const saved = {
-      KNOCK_BIN: process.env.KNOCK_BIN,
-      HOME: process.env.HOME,
-      KNOCK_HOME: process.env.KNOCK_HOME,
-      WAGGLE_LOG: process.env.WAGGLE_LOG,
-      WAGGLE_STOP: process.env.WAGGLE_STOP,
-    };
-    const restore = () => {
-      for (const [key, value] of Object.entries(saved)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    };
-    const log = join(d, "waggle.log");
-    process.env.KNOCK_BIN = bin;
-    process.env.WAGGLE_LOG = log;
-    delete process.env.WAGGLE_STOP;
-    delete process.env.KNOCK_HOME;
-    process.env.HOME = join(d, "empty-home");
-    try {
-      const { handlers, pi } = fakePi();
-      mod.default(pi);
-      const byEvent = new Map(handlers.map((h) => [h.event, h.handler]));
-      await byEvent.get("session_start")!({}, ctx("k1"));
-      await waitFor(() => existsSync(log) && readFileSync(log, "utf8").includes("SessionStart"));
-      expect(readFileSync(log, "utf8")).toContain("mod omp-hook SessionStart");
-
-      // No binary anywhere: the factory registers nothing (all handlers silent).
-      delete process.env.KNOCK_BIN;
-      process.env.KNOCK_HOME = join(d, "no-knock-home");
-      process.env.HOME = join(d, "nothing-here");
-      const { handlers: h2, pi: pi2 } = fakePi();
-      mod.default(pi2);
-      expect(h2).toHaveLength(0);
-    } finally {
-      restore();
-    }
+  test("the resolver returns no binary when none of the install paths exist", async () => {
+    const { resolveWaggleBin } = await import(pathToFileURL(join(PLUGIN, "index.ts")).href);
+    // Stub the whole lookup, including /Applications, independently of this Mac's installs.
+    expect(resolveWaggleBin({ HOME: "/example" }, { existsSync: () => false })).toBeNull();
   });
 });

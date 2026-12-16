@@ -1089,18 +1089,17 @@ export function withSharedComments(content: McpContent[], shared: SharedForShim[
 
 // HAIL-181: how long one waggle_ask / waggle_check waits. KNOCK_ASK_WAIT_MS wins. Claude Code waits
 // 9 minutes, kept 30 s under MCP_TOOL_TIMEOUT when that is set (never below 50 s). omp's MCP request
-// timeout is OMP_MCP_TIMEOUT_MS when the operator set one (0 disables the timeout): the wait keeps
-// 5 s under that limit, never below 50 s and never above the default. Every other client, and an
-// unknown one, keeps 50 s.
+// timeout is OMP_MCP_TIMEOUT_MS when the operator sets one (0 disables the timeout). Leave 5 s
+// for work before and after the wait. With 5 s or less, make one immediate check for a reply.
 export function waitMsFor(
   state: { runtime: Runtime; nudge: { canNudge: boolean }; clientName?: string | null; waitOverrideMs: number | null },
   env: NodeJS.ProcessEnv = process.env,
 ): number {
   if (state.waitOverrideMs !== null) return state.waitOverrideMs;
   if (state.runtime === "omp") {
-    const limit = Number(env.OMP_MCP_TIMEOUT_MS);
+    const limit = Math.floor(Number(env.OMP_MCP_TIMEOUT_MS));
     if (Number.isFinite(limit) && limit > 0) {
-      return Math.max(10_000, Math.min(DEFAULT_WAIT_MS, Math.floor(limit) - 5_000));
+      return Math.max(1, Math.min(DEFAULT_WAIT_MS, limit - 5_000));
     }
     return DEFAULT_WAIT_MS;
   }

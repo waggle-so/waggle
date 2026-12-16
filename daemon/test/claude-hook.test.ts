@@ -258,6 +258,25 @@ async function hook(event: string, payload: object): Promise<string> {
 }
 
 describe("waggle mod claude-hook", () => {
+  test("the CLI dispatches SessionStart to the Claude Code hook", async () => {
+    const h = home();
+    const entry = join(import.meta.dir, "..", "src", "index.ts");
+    const child = Bun.spawn([process.execPath, entry, "mod", "claude-hook", "SessionStart"], {
+      env: { ...process.env, HOME: h, KNOCK_HOME: h },
+      stdin: new Blob([JSON.stringify({ source: "resume" })]),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [exit, out, err] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect(exit).toBe(0);
+    expect(err).toBe("");
+    expect(JSON.parse(out).hookSpecificOutput.additionalContext).toBe(RESUME_REMINDER);
+  });
+
   test("Stop: blocks a question with no open ask, then lets the next stop through", async () => {
     const d = await withDaemon();
     const shim = await d.connect();

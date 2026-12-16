@@ -287,6 +287,8 @@ function installOmp(refresh: boolean): number {
       err.write(`waggle install: ${result.error}\n`);
       if (refresh) return 1;
       out.write("Falling back to the omp MCP server.\n");
+    } else if (refresh) {
+      return 0;
     }
   } else if (refresh) {
     // No bundled extension: a refresh has nothing to update (HAIL-218 shape).

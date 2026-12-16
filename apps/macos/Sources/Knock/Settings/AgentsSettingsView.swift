@@ -208,7 +208,7 @@ private struct AgentListRow<Trailing: View>: View {
                 Spacer(minLength: 12)
                 trailing().fixedSize().layoutPriority(1)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
             .padding(.horizontal, 14)
             if showsDivider { Rectangle().fill(Theme.Colors.line).frame(height: 1) }
         }
