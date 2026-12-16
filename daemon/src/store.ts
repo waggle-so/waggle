@@ -2260,8 +2260,8 @@ export class Store {
     const events: Event[] = [];
     this.db
       .query(
-        `INSERT INTO replies (id, case_id, idempotency_key, choice, choices_json, message, intent, format, source, state, reason, created_at, edit_revision, answers_json, leaning_json, ruled_out_json, item_answers_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO replies (id, case_id, idempotency_key, choice, choices_json, message, intent, format, source, state, reason, created_at, edit_revision, answers_json, leaning_json, ruled_out_json, item_answers_json, asks_question)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -2280,6 +2280,7 @@ export class Store {
         this.checkedAnswers(caseId, input),
         ...this.discussJson(input),
         input.item_answers !== undefined && input.item_answers.length > 0 ? JSON.stringify(input.item_answers) : null,
+        input.asks_question ? 1 : 0,
       );
     // HAIL-151: a decision on a plan ask answers its newest round. Spec 2.8: only a reply that decides
     // does. A reply with comments and no pick keeps the round open.
@@ -2438,7 +2439,7 @@ export class Store {
       this.db.query(`DELETE FROM captures WHERE reply_id = ?`).run(replyId);
       this.db
         .query(
-          `UPDATE replies SET choice = ?, choices_json = ?, message = ?, source = ?, replaced_at = ?, edit_revision = ?, answers_json = ?, leaning_json = ?, ruled_out_json = ?, item_answers_json = ? WHERE id = ?`,
+          `UPDATE replies SET choice = ?, choices_json = ?, message = ?, source = ?, replaced_at = ?, edit_revision = ?, answers_json = ?, leaning_json = ?, ruled_out_json = ?, item_answers_json = ?, asks_question = COALESCE(?, asks_question) WHERE id = ?`,
         )
         .run(
           input.choice ?? null,
@@ -2450,6 +2451,7 @@ export class Store {
           this.checkedAnswers(row.case_id, input),
           ...this.discussJson({ ...input, intent }),
           input.item_answers !== undefined && input.item_answers.length > 0 ? JSON.stringify(input.item_answers) : null,
+          input.asks_question === undefined ? null : input.asks_question ? 1 : 0,
           replyId,
         );
       this.storeReplyOptionSet(replyId, this.resolveOptionSet(row.case_id, { ...input, intent }));
@@ -3665,6 +3667,8 @@ export interface CreateReplyInput {
   // WAG-345: files the person attached. New files name their copy in incoming/; on reply.replace a file the
   // reply holds names its stored path. Omitted on reply.replace keeps the files.
   attachments?: ReplyAttachmentInput[];
+  // The reply asks the agent a question. Omitted means false; on reply.replace, omitted keeps the stored flag.
+  asks_question?: boolean;
 }
 
 export interface ConnectorMessage {
@@ -4750,6 +4754,9 @@ function formatReplyContent(
   if (isChoiceWithChanges(reply) && !multi) lines.push(CHOICE_WITH_CHANGES_LINE);
   if (reply.message) {
     lines.push(`Message: ${reply.message}`);
+  }
+  if (reply.asks_question) {
+    lines.push("This reply asks a question. Answer it in `answer` on your next waggle_update.");
   }
   const images: McpContent[] = [];
   let captureNumber = 0;

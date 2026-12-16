@@ -133,6 +133,8 @@ export const ReplySubmitParams = z.object({
   edit: z.object({ revision: z.number().int().positive() }).optional(),
   // WAG-345: files staged in KNOCK_HOME/incoming/. At most 10, 25 MB each. Additive: an older app omits it.
   attachments: z.array(ReplyAttachmentInput).optional(),
+  // The reply asks the agent a question. Additive: an older app omits it, and it means false.
+  asks_question: z.boolean().optional(),
 });
 export type ReplySubmitParams = z.infer<typeof ReplySubmitParams>;
 
@@ -166,6 +168,8 @@ export const ReplyReplaceParams = z.object({
   // As in reply.submit. A file the reply holds is named by its stored `path`. Omitted keeps the files the
   // reply holds; an empty list drops them all.
   attachments: z.array(ReplyAttachmentInput).optional(),
+  // As in reply.submit. Omitted keeps the flag the reply holds.
+  asks_question: z.boolean().optional(),
 });
 export type ReplyReplaceParams = z.infer<typeof ReplyReplaceParams>;
 

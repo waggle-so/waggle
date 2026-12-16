@@ -1,6 +1,7 @@
 import { workLine } from "./naming";
 import type { EventBus } from "../events";
 import { stripSourceMarkers } from "../protocol";
+import { hasQuestionMark } from "../protocol/answer";
 import type { Case, Event, PlanRound, PlanStage, Reply } from "../protocol";
 import { ChoiceNotOfferedError, type Store } from "../store";
 import type {
@@ -156,6 +157,7 @@ export class ConnectorManager implements ConnectorHost {
         ...(input.choice !== undefined ? { choice: input.choice } : {}),
         ...(input.message !== undefined ? { message: input.message } : {}),
         intent: input.intent ?? "decision",
+        asks_question: hasQuestionMark(input.message),
         comments: [],
         captures: [],
         source: connector,
