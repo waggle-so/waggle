@@ -436,6 +436,7 @@ extension KnockClient {
         leaning: [String]? = nil,
         ruledOut: [String]? = nil,
         attachments: [ReplyAttachmentInput]? = nil,
+        asksQuestion: Bool,
         timeout: Duration? = nil
     ) async throws -> Reply {
         try await call(
@@ -456,7 +457,8 @@ extension KnockClient {
                 edit: edit,
                 leaning: leaning,
                 ruledOut: ruledOut,
-                attachments: attachments
+                attachments: attachments,
+                asksQuestion: asksQuestion
             ),
             timeout: timeout ?? (captures.isEmpty ? KnockClient.defaultRequestTimeout : .seconds(30))
         )
@@ -486,7 +488,8 @@ extension KnockClient {
         answers: [PointAnswer]? = nil,
         itemAnswers: [ItemAnswer]? = nil,
         edit: ReplyEditRef? = nil,
-        attachments: [ReplyAttachmentInput]? = nil
+        attachments: [ReplyAttachmentInput]? = nil,
+        asksQuestion: Bool
     ) async throws -> Reply {
         try await call(
             "reply.replace",
@@ -501,7 +504,8 @@ extension KnockClient {
                 answers: answers,
                 itemAnswers: itemAnswers,
                 edit: edit,
-                attachments: attachments
+                attachments: attachments,
+                asksQuestion: asksQuestion
             )
         )
     }

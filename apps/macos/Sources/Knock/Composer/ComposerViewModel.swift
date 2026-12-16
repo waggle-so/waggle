@@ -42,6 +42,8 @@ final class ComposerViewModel: ObservableObject {
     /// land the friend straight in the message field. Consumed once by
     /// `ComposerFooterView`, then reset to `false`.
     @Published var focusDraftOnOpen = false
+    /// The Question chip: follows a "?" in the note until clicked (QuestionChipState). Cleared after Send.
+    @Published var questionChip = QuestionChipState()
     /// True while the "Ask for more detail" inline field is open (HAIL-33):
     /// swaps the normal Accept/Send row for the question field, its three
     /// chips, and the "Ask" primary action.
@@ -395,6 +397,7 @@ final class ComposerViewModel: ObservableObject {
             pickIsDefault = true
         }
         draftText = ""
+        questionChip.reset()
         isAskingForDetail = false
         detailQuestionText = ""
         // The daemon already removed the copies of a sent reply; for a cancelled draft this removes them.

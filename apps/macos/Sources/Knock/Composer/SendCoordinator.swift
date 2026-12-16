@@ -101,6 +101,7 @@ final class SendCoordinator {
             leaning: reply.leaning,
             ruledOut: reply.ruledOut,
             attachments: reply.attachments,
+            asksQuestion: reply.asksQuestion,
             timeout: timeout ?? submitTimeout
         )
         store.remove(caseId: reply.caseId)

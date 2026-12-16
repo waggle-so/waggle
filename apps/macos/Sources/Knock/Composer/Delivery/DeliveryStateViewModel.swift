@@ -139,7 +139,8 @@ final class DeliveryStateViewModel: ObservableObject {
     func replace(
         replyId: String, choice: String?, optionsSet: String? = nil, message: String?, comments: [Comment],
         captures: [Capture], choices: [String]? = nil, answers: [PointAnswer]? = nil, itemAnswers: [ItemAnswer]? = nil,
-        editRevision: Int? = nil, attachments: [ReplyAttachmentInput]? = nil
+        editRevision: Int? = nil, attachments: [ReplyAttachmentInput]? = nil,
+        asksQuestion: Bool
     ) async throws -> DeliveryState {
         guard let client else { throw ReplyReplaceError.noClient }
         state = .sending
@@ -147,7 +148,7 @@ final class DeliveryStateViewModel: ObservableObject {
             let result = try await client.replyReplace(
                 replyId: replyId, choice: choice, optionsSet: optionsSet, message: message, comments: comments,
                 captures: captures, choices: choices, answers: answers, itemAnswers: itemAnswers,
-                edit: editRevision.map(ReplyEditRef.init), attachments: attachments
+                edit: editRevision.map(ReplyEditRef.init), attachments: attachments, asksQuestion: asksQuestion
             )
             state = Self.outcome(for: result)
             return state
