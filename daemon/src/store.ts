@@ -86,6 +86,7 @@ import type {
   ReplyAttachmentInput,
   Question,
   Reply,
+  ReplyQuestion,
   ReplySummary,
   ReplyFormat,
   ReplySource,
@@ -167,10 +168,11 @@ export class Store {
 
   listCases(status?: CaseStatus): Case[] {
     const sql = `${caseSelectColumns()}
-      ${status ? "WHERE c.status = ?" : ""}
+      ${status ? (status === "needs_you" ? "WHERE (c.status = 'needs_you' OR c.answer_unread = 1)" : "WHERE c.status = ?") : ""}
       ORDER BY c.created_at DESC`;
+    // WAG-431: a case with an unread answer is in Needs you, whatever its own status is.
     const rows = (
-      status ? this.db.query(sql).all(status) : this.db.query(sql).all()
+      status && status !== "needs_you" ? this.db.query(sql).all(status) : this.db.query(sql).all()
     ) as CaseRow[];
     return rows.map((row) => this.withAnswerText(rowToCase(row)));
   }
@@ -1879,6 +1881,44 @@ export class Store {
     return this.caseById(caseId);
   }
 
+  // case.mark_answer_seen (WAG-431): the human saw the answer, so the case leaves Needs you (unless its own status
+  // is needs_you). Returns null for an unknown case.
+  markAnswerSeen(caseId: string): Case | null {
+    const row = this.db.query(`SELECT id FROM cases WHERE id = ?`).get(caseId);
+    if (!row) return null;
+    const now = new Date().toISOString();
+    let event: Event | undefined;
+    this.db.transaction(() => {
+      this.db.query(`UPDATE cases SET answer_unread = 0, updated_at = ? WHERE id = ?`).run(now, caseId);
+      event = this.appendEvent("case.updated", { case_id: caseId });
+    })();
+    if (event) this.bus?.emit(event);
+    return this.caseById(caseId);
+  }
+
+  // questions.list (WAG-431): the replies the human marked as questions, with the answer when there is one.
+  // Waiting first, then newest first. `projectId` filters on the task's project name (cases have no project id).
+  listReplyQuestions(projectId?: string): ReplyQuestion[] {
+    return this.db
+      .query(
+        `SELECT r.case_id AS case_id, c.title AS case_title, r.id AS reply_id, r.message AS note,
+                r.created_at AS asked_at,
+                (SELECT m.answer FROM messages m WHERE m.answers_reply_id = r.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS answer,
+                r.answered_at AS answered_at
+         FROM replies r
+         JOIN cases c ON c.id = r.case_id
+         JOIN tasks t ON t.id = c.task_id
+         WHERE r.asks_question = 1 AND (? IS NULL OR t.project = ?)
+         ORDER BY (r.answered_at IS NULL) DESC, r.created_at DESC
+         LIMIT 200`,
+      )
+      .all(projectId ?? null, projectId ?? null)
+      .map((row) => {
+        const q = row as { case_id: string; case_title: string; reply_id: string; note: string | null; asked_at: string; answer: string | null; answered_at: string | null };
+        return { ...q, note: q.note ?? "" };
+      });
+  }
+
   // case.restore (HAIL-32): the Undo half of case.dismiss. A case that was
   // never dismissed (or already restored) is returned unchanged. Returns null
   // for an unknown case.
@@ -3521,7 +3561,7 @@ export class Store {
   countNeedsYouCases(): number {
     return (
       this.db
-        .query(`SELECT COUNT(*) AS n FROM cases WHERE status = 'needs_you' AND dismissed_at IS NULL`)
+        .query(`SELECT COUNT(*) AS n FROM cases WHERE (status = 'needs_you' OR answer_unread = 1) AND dismissed_at IS NULL`)
         .get() as { n: number }
     ).n;
   }

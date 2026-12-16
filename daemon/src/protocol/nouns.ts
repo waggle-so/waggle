@@ -1008,3 +1008,15 @@ export const ServiceStatus = z.object({
   exec_path: z.string(),
 });
 export type ServiceStatus = z.infer<typeof ServiceStatus>;
+
+// WAG-431: one question the human asked in a reply, with the agent's answer when there is one.
+export const ReplyQuestion = z.object({
+  case_id: z.string(),
+  case_title: z.string(),
+  reply_id: z.string(),
+  note: z.string(),
+  asked_at: z.string(),
+  answer: z.string().nullable(),
+  answered_at: z.string().nullable(),
+});
+export type ReplyQuestion = z.infer<typeof ReplyQuestion>;

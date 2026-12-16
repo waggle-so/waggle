@@ -17,6 +17,8 @@ import {
   ArtifactPathParams,
   CaseChangeMindParams,
   CaseDismissParams,
+  CaseMarkAnswerSeenParams,
+  QuestionsListParams,
   CaseOpenParams,
   CaseRestoreParams,
   CasesGetParams,
@@ -1037,6 +1039,24 @@ export function startRpcServer(opts: {
           if (!result) throw new RpcError(ERR_CASE_NOT_FOUND, "case not found");
           return result;
         },
+      },
+    ],
+    [
+      "case.mark_answer_seen",
+      {
+        params: CaseMarkAnswerSeenParams,
+        handle: (p) => {
+          const result = store.markAnswerSeen((p as CaseMarkAnswerSeenParams).case_id);
+          if (!result) throw new RpcError(ERR_CASE_NOT_FOUND, "case not found");
+          return result;
+        },
+      },
+    ],
+    [
+      "questions.list",
+      {
+        params: QuestionsListParams,
+        handle: (p) => ({ questions: store.listReplyQuestions((p as QuestionsListParams).project_id) }),
       },
     ],
     [

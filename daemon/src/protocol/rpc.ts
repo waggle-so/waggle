@@ -179,6 +179,12 @@ export type ReplyReplaceParams = z.infer<typeof ReplyReplaceParams>;
 // reply states").
 export const CaseDismissParams = z.object({ case_id: z.string().min(1) });
 export type CaseDismissParams = z.infer<typeof CaseDismissParams>;
+// case.mark_answer_seen (WAG-431): the human saw the answer to their question. Clears answer_unread; returns the Case.
+export const CaseMarkAnswerSeenParams = z.object({ case_id: z.string().min(1) });
+export type CaseMarkAnswerSeenParams = z.infer<typeof CaseMarkAnswerSeenParams>;
+// questions.list (WAG-431): the questions the human asked in replies. project_id filters by project.
+export const QuestionsListParams = z.object({ project_id: z.string().optional() });
+export type QuestionsListParams = z.infer<typeof QuestionsListParams>;
 // case.change_mind (WAG-412): "Change my mind" on a case a rule decided. The case becomes a normal open ask again
 // (needs_you), so the person picks another option in the usual pane and the pick goes to the agent as a normal reply.
 export const CaseChangeMindParams = z.object({ case_id: z.string().min(1) });
