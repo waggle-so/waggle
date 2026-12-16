@@ -25,7 +25,7 @@ import {
 } from "./codex";
 import { bundledCodexPluginDir, installBundledCodexPlugin } from "./codex-plugin";
 import { bundledOmpPluginDir, installBundledOmpPlugin, isOmpEntryRegistered } from "./omp-plugin";
-import { ompVersion, writeOmpMcpJson } from "./omp";
+import { ompPresent, ompVersion, writeOmpMcpJson } from "./omp";
 
 const RUNTIME_IDS = ["claude", "codex", "omp"] as const;
 type RuntimeArg = (typeof RUNTIME_IDS)[number];
@@ -63,7 +63,7 @@ export async function runInstall(args: string[]): Promise<number> {
 
   for (const target of targets) {
     const found =
-      target === "claude" ? claudeVersion().status === 0 : target === "codex" ? codexVersion().status === 0 : ompVersion().status === 0;
+      target === "claude" ? claudeVersion().status === 0 : target === "codex" ? codexVersion().status === 0 : ompPresent();
     if (!found) {
       if (requested === undefined) {
         process.stdout.write(`Skipped ${target}: not found on PATH.\n`);
@@ -74,7 +74,11 @@ export async function runInstall(args: string[]): Promise<number> {
         process.stdout.write(`${target === "codex" ? "Codex" : "omp"} is not installed: nothing to refresh.\n`);
         continue;
       }
-      process.stderr.write(`waggle install: ${target} was not found on PATH\n`);
+      if (target === "omp" && ompVersion().status === 0) {
+        process.stderr.write("waggle install: the omp on PATH is not oh-my-pi (its --version is not omp/<major>.<minor>.<patch>); waggle changed nothing\n");
+      } else {
+        process.stderr.write(`waggle install: ${target} was not found on PATH\n`);
+      }
       anyFailed = true;
       continue;
     }
@@ -285,7 +289,7 @@ function installOmp(refresh: boolean): number {
     for (const line of result.lines) out.write(`${line}\n`);
     if (!result.ok) {
       err.write(`waggle install: ${result.error}\n`);
-      if (refresh) return 1;
+      if (refresh || result.conflict) return 1;
       out.write("Falling back to the omp MCP server.\n");
     } else if (refresh) {
       return 0;

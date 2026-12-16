@@ -51,7 +51,7 @@ function setup(version = "0.1.0") {
   const writeVersion = (v: string) =>
     writeFileSync(
       join(bundle, "waggle", "package.json"),
-      `{\n  "name": "waggle-omp",\n  "version": "${v}",\n  "private": true\n}\n`,
+      `{\n  "name": "waggle-omp",\n  "version": "${v}",\n  "private": true,\n  "waggleOwned": true\n}\n`,
     );
   writeVersion(version);
   writeFileSync(join(bundle, "waggle", "index.ts"), "// bundled extension\n");
@@ -211,7 +211,7 @@ describe("waggle uninstall with omp", () => {
     // A server install does not touch: uninstall must keep it.
     const withOther = {
       $schema: "https://example.com/schema.json",
-      mcpServers: { other: { type: "stdio", command: "/bin/other" }, waggle: { type: "stdio", command: "x" } },
+      mcpServers: { other: { type: "stdio", command: "/bin/other" }, waggle: { ...ENTRY_JSON, command: "/usr/local/bin/waggle" } },
     };
     writeFileSync(join(s.agentDir, "mcp.json"), JSON.stringify(withOther));
     const r = await knock(["uninstall"], s.env());
@@ -231,6 +231,63 @@ describe("waggle uninstall with omp", () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toContain("omp MCP server waggle was not registered.");
     expect(existsSync(join(s.agentDir, "mcp.json"))).toBe(false);
+  });
+});
+
+// A fake `omp` that is some other program.
+function notOhMyPi(s: ReturnType<typeof setup>) {
+  writeFileSync(join(s.dir, "omp"), '#!/bin/sh\necho "Open Music Player 2.1"\nexit 0\n', { mode: 0o755 });
+}
+
+describe("waggle install omp safety", () => {
+  test("a program called omp that is not oh-my-pi is skipped by plain install and refused by install omp", async () => {
+    const s = setup();
+    notOhMyPi(s);
+    const plain = await knock(["install"], s.env());
+    expect(plain.stdout).toContain("Skipped omp: not found on PATH.");
+    const named = await knock(["install", "omp"], s.env());
+    expect(named.code).toBe(1);
+    expect(named.stderr).toContain("not oh-my-pi");
+    expect(existsSync(s.agentDir)).toBe(false);
+  });
+
+  test("a user's own extensions/waggle survives install and uninstall", async () => {
+    const s = setup();
+    const own = join(s.agentDir, "extensions", "waggle");
+    mkdirSync(own, { recursive: true });
+    writeFileSync(join(own, "package.json"), '{"name":"mine"}\n');
+    writeFileSync(join(own, "index.ts"), "// mine\n");
+    const r = await knock(["install", "omp"], s.env());
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("not a Waggle extension");
+    expect(existsSync(join(s.agentDir, "mcp.json"))).toBe(false);
+    await knock(["uninstall"], s.env());
+    expect(readFileSync(join(own, "index.ts"), "utf8")).toBe("// mine\n");
+    expect(readFileSync(join(own, "package.json"), "utf8")).toBe('{"name":"mine"}\n');
+  });
+
+  test("a user's own mcpServers.waggle entry survives install and uninstall", async () => {
+    const s = setup();
+    mkdirSync(s.agentDir, { recursive: true });
+    const mine = `${JSON.stringify({ mcpServers: { waggle: { type: "stdio", command: "/bin/mine", args: ["serve"] } } })}\n`;
+    writeFileSync(join(s.agentDir, "mcp.json"), mine);
+    const r = await knock(["install", "omp"], s.env());
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("has its own");
+    expect(readFileSync(join(s.agentDir, "mcp.json"), "utf8")).toBe(mine);
+    await knock(["uninstall"], s.env());
+    expect(readFileSync(join(s.agentDir, "mcp.json"), "utf8")).toBe(mine);
+  });
+
+  test("Waggle's own extension and entry are replaced on reinstall and no staging is left in extensions/", async () => {
+    const s = setup();
+    await knock(["install", "omp"], s.env());
+    s.writeVersion("0.2.0");
+    const r = await knock(["install", "omp"], s.env());
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("Updated the Waggle omp extension to 0.2.0.");
+    expect(readdirSync(join(s.agentDir, "extensions"))).toEqual(["waggle"]);
+    expect(readdirSync(s.agentDir).filter((n) => n.startsWith(".waggle"))).toEqual([]);
   });
 });
 

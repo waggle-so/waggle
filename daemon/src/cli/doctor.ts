@@ -34,7 +34,7 @@ import {
 } from "./codex";
 import { bundledCodexPluginDir, bundledCodexPluginVersion } from "./codex-plugin";
 import { bundledOmpPluginDir, bundledOmpPluginVersion, installedOmpPluginVersion } from "./omp-plugin";
-import { ompVersionAsync, readOmpMcpJson, registeredOmpKnockPath } from "./omp";
+import { ompPresentAsync, readOmpMcpJson, registeredOmpKnockPath } from "./omp";
 
 // `waggle doctor`: the version first, then one line per check, ok/fail/skip plus
 // the fix (docs/protocol-mvp.md "Components"). A runtime that is not found on
@@ -215,7 +215,7 @@ const RUNTIMES: RuntimeAdapter[] = [
     // read is local (ompMcpJsonPath); a missing file reads as unregistered.
     id: "omp",
     label: "omp",
-    found: async () => (await ompVersionAsync()).status === 0,
+    found: ompPresentAsync,
     listStdout: async () => {
       const file = readOmpMcpJson();
       return file?.parsed ? JSON.stringify(file.parsed) : "";

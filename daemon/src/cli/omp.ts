@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { ompAgentDir } from "./omp-paths";
 import { run, runAsync, type RunResult } from "./exec";
 
@@ -138,6 +138,9 @@ function writeJsonAtomic(path: string, knockPath: string, env: NodeJS.ProcessEnv
     doc = current.parsed;
   }
   const servers = (doc.mcpServers ?? {}) as Record<string, unknown>;
+  if (OMP_SERVER_NAME in servers && !isOwnOmpEntry(servers[OMP_SERVER_NAME], knockPath)) {
+    return `waggle install: ${path} has its own "${OMP_SERVER_NAME}" MCP server; waggle did not change it (rename or remove it, then run waggle install omp again)`;
+  }
   servers[OMP_SERVER_NAME] = ompKnockEntry(knockPath);
   doc.mcpServers = servers;
   try {
@@ -150,6 +153,32 @@ function writeJsonAtomic(path: string, knockPath: string, env: NodeJS.ProcessEnv
     return `waggle install: could not write ${path}: ${(error as Error).message}`;
   }
   return null;
+}
+
+// True when an mcpServers.waggle entry is the one Waggle writes: stdio, args
+// ["mcp"], and a command that is the given knockPath or any waggle or knock
+// binary (an older install path still counts). A user's own entry is not.
+export function isOwnOmpEntry(entry: unknown, knockPath?: string): boolean {
+  if (!entry || typeof entry !== "object") return false;
+  const rec = entry as { command?: unknown; args?: unknown };
+  if (typeof rec.command !== "string") return false;
+  if (!Array.isArray(rec.args) || rec.args.length !== 1 || rec.args[0] !== "mcp") return false;
+  return rec.command === knockPath || ["waggle", "knock"].includes(basename(rec.command));
+}
+
+// True when `omp --version` output is the oh-my-pi format, omp/<major>.<minor>.<patch>.
+// Any other program called omp (a music player, say) is not ours to configure.
+export function isOhMyPiVersion(result: RunResult): boolean {
+  return result.status === 0 && /^omp\/\d+\.\d+\.\d+/.test(result.stdout.trim());
+}
+
+// The one check for "oh-my-pi is present": install and doctor both use it.
+export function ompPresent(): boolean {
+  return isOhMyPiVersion(ompVersion());
+}
+
+export async function ompPresentAsync(): Promise<boolean> {
+  return isOhMyPiVersion(await ompVersionAsync());
 }
 
 export function ompVersion(): RunResult {
