@@ -3598,9 +3598,6 @@ export class ChoiceNotOfferedError extends Error {
   }
 }
 
-// waggle_ask's replaces (HAIL-44) named a case that does not exist, or one
-// that belongs to another task. No case is created and the named case is
-// never withdrawn.
 export class QuestionUnansweredError extends Error {
   constructor(note: string) {
     super(
@@ -3618,6 +3615,9 @@ export class AnswerIsAPointerError extends Error {
   }
 }
 
+// waggle_ask's replaces (HAIL-44) named a case that does not exist, or one
+// that belongs to another task. No case is created and the named case is
+// never withdrawn.
 export class ReplacesCaseError extends Error {
   constructor(message: string) {
     super(message);
