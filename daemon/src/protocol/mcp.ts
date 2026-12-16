@@ -114,7 +114,8 @@ export const KNOCK_UPDATE_DESCRIPTION =
   "A progress note carries only a message. Send it before a long job, not as a question. " +
   "For a closing note after the work is finished, send done: true. The human sees it as information " +
   "and taps Got it; no answer comes back, so do not wait or call waggle_check. Send items " +
-  "only when you need a new decision. Send sources to cite where a claim in the message comes from, with [[s:id]] in the text. Cite each source.";
+  "only when you need a new decision. Send sources to cite where a claim in the message comes from, with [[s:id]] in the text. Cite each source. " +
+  "If the human asked a question in their reply, put the full answer in answer (also with done or working).";
 
 export const KNOCK_GUIDE_DESCRIPTION =
   "Read Waggle's guide docs (HAIL-38). Call with no arguments for a short index of topics and " +

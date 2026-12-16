@@ -76,6 +76,13 @@ right
 
 Without items, your current items stay as they are, and the human answers from them as before.
 
+## A question in the reply
+
+When the reply says "This reply asks a question", the human wants an answer in Waggle.
+Put the full answer in `answer` on your next waggle_update. Do this also with done or working.
+Write the answer itself. Do not write "the answer is in the chat" or "see the terminal".
+Waggle refuses an update without `answer` while the question is open.
+
 ## A closing note: done
 
 When the work is finished and you need no answer, send the closing note with `done: true`. Waggle

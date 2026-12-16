@@ -64,6 +64,7 @@ Waggle.app (SwiftUI) ───────────────────�
 | revision | One immutable copy of a case's artifact. Starts at 1. A new revision never moves old comments. |
 | capture | A frozen image of one revision, taken in Comment mode. Comments anchor to a capture. |
 | reply | The human's answer to a case. Has an idempotency key. |
+| question (in a reply) | A reply the human marked with `asks_question`. The agent answers it in `answer` on `waggle_update`. See "A question in the reply (WAG-431)". |
 
 ## MCP tools (served by `waggle mcp`)
 
@@ -813,6 +814,7 @@ Closing update (HAIL-152, operator decision 3 Oct):
   No answer will come." The shim's `waggle_update` result for a done update says the case is closed,
   no answer will come, and the agent must not wait or call `waggle_check`.
 - Chat connectors do not send a done update: a connector sends an ask when the case is created only.
+- A done update may also carry `answer` (WAG-431, see "A question in the reply").
 
 Progress note (WAG-377, operator decision, case c_840b440d):
 - `working: true` (optional boolean) marks the update as a progress note: the agent is still working
@@ -833,6 +835,7 @@ Progress note (WAG-377, operator decision, case c_840b440d):
   options (collapsed, not deleted). The human can still type a free reply.
 - The shim's `waggle_update` result for a progress note tells the agent to keep working and not to
   call `waggle_check`.
+- A progress note may also carry `answer` (WAG-431, see "A question in the reply").
 
 ### `waggle_guide` (HAIL-38)
 
@@ -1095,6 +1098,34 @@ artifact), then waits again with `waggle_check`. When that `waggle_update` arriv
 `needs_you` with the M9 "v2 arrived" treatment; the new artifact and the agent's message show above
 the reply options.
 
+### A question in the reply (WAG-431)
+
+The human can mark a reply as a question. The agent must answer it in Waggle, not in the terminal.
+
+- `asks_question` (optional boolean) on `reply.submit` and `reply.replace`. An older app leaves it out, which means
+  false. On `reply.replace`, leaving it out keeps the flag the stored reply holds. `Reply.asks_question` (boolean) and
+  `Reply.answered_at` (ISO time or null) come back on every `Reply`. `answered_at` is set when an update carries `answer`
+  while this reply is the newest and open.
+- `waggle_update` / `case.update` take `answer` (string, 1 to 4000 characters). It is allowed with `working: true`
+  and with `done: true`. The daemon stores it on the message (`Message.answer`) and sets `Message.answers_reply_id`
+  to the open question reply, when there is one. An update with `answer` sets `Case.answer_unread` to true.
+- `knows_answer` (optional boolean) is a field of `case.update` only. The shim sends it as true. It is not an MCP field,
+  so an agent never sees it. Only a shim that sends `knows_answer` is refused for an update without `answer` while the
+  newest reply holds an open question. An older shim is never refused.
+- `waggle_check` adds this line to the reply text when `asks_question` is true: "This reply asks a question. Answer it
+  in `answer` on your next waggle_update."
+- Errors on `case.update`: `-32011` (`question_unanswered`): the newest reply asks a question and the update has no
+  `answer`; the message quotes the first 200 characters of the question. `-32012` (`answer_is_a_pointer`): `answer` is
+  under 200 characters and only says the answer is in the chat, the terminal or above.
+- `Case.answer_unread` (boolean): an answer the human has not seen. While true, the case is in the `cases.list` result
+  for `status: "needs_you"` and counts in the needs-you count, even when its own status is `waiting_on_agent`.
+- `case.mark_answer_seen` `{ case_id }` returns the `Case` with `answer_unread` false. Unknown case: `-32001`.
+- `questions.list` `{ project_id? }` returns `{ questions: ReplyQuestion[] }`. `project_id` is the task's project name
+  (a case has no project id). The list holds at most 200 questions: those still waiting first, then newest first.
+  `ReplyQuestion` is `{ case_id, case_title, reply_id, note, asked_at, answer, answered_at }`. `note` is the reply
+  message (an empty string when none). `answer` and `answered_at` are null while the question waits.
+- Also see `docs/decisions/2026-12-16-questions-get-answers.md`.
+
 ### Reply payload (returned to the agent)
 
 MCP content array, in this order:
@@ -1283,11 +1314,13 @@ App and CLI methods:
 
 | Method | Params | Result |
 |---|---|---|
-| `cases.list` | `{ status?: "needs_you" \| "waiting_on_agent" \| "resolved" }` | `Case[]` |
+| `cases.list` | `{ status?: "needs_you" \| "waiting_on_agent" \| "resolved" }` | `Case[]`. `needs_you` also returns a case with `answer_unread` (WAG-431) |
 | `cases.get` | `{ id }` | `CaseDetail` (case, task, messages, revisions, comments, replies). Reply captures are `CaptureSummary`, no image data |
 | `artifact.path` | `{ case_id, revision }` | `{ kind, root, entry }` absolute staged path, or for a `screenshots` revision `{ kind: "screenshots", root: "", entry: "", items: [{ path, caption? }, ...] }`. For an `html_bundle` that declared one (HAIL-49): `viewport: { width, height }` and/or `preview: { kind: "html" \| "image", path }` (`path` absolute, inside `root`) |
 | `reply.submit` | `{ case_id, idempotency_key, choice?, choices?: string[], message?, comments: Comment[], captures: Capture[], intent?: "decision" \| "more_detail" \| "discuss", leaning?: string[], ruled_out?: string[], format?: "eli5" \| "diagram" \| "page", source?: "mac" \| "telegram" \| "slack", edit?: { revision } }` | `Reply` with `CaptureSummary` captures |
 | `reply.retry` | `{ reply_id }` | `Reply` with `CaptureSummary` captures (same id; never a second reply) |
+| `case.mark_answer_seen` | `{ case_id }` | `Case` with `answer_unread` false (WAG-431). Unknown case: `-32001` |
+| `questions.list` | `{ project_id? }` | `{ questions: ReplyQuestion[] }` (WAG-431). `project_id` is the task's project name |
 | `reply.hand_over` | `{ reply_id }` | `Reply` (WAG-410). Marks a `failed` reply `handed_over`. Any other state is returned unchanged. Unknown id: `-32001` |
 | `revision.add_by_human` | `{ case_id, base_revision, markdown }` | `Revision` (author `"you"`, HAIL-168) |
 | `reply.replace` | `{ reply_id, edit?: { revision }, choice?, message?, comments: Comment[], captures: Capture[] }` | `Reply` with `CaptureSummary` captures (same id; queued only) |
@@ -1867,7 +1900,7 @@ no extra call:
   recommendation_why, select, max, recommendations, options, status, has_artifact, artifact_kind, runtime, session_state,
   latest_reply_id, latest_reply_state, latest_reply_at, latest_reply_delivered_at, latest_reply_choice, latest_reply_choices, latest_reply_answer_text, latest_reply_message,
   first_reply_submitted_at, update_count, latest_update_at, latest_update_message, revision_count,
-  dismissed_at, replaces_case_id, withdrawn_at, created_at, updated_at }
+  dismissed_at, replaces_case_id, withdrawn_at, answer_unread, created_at, updated_at }
 ```
 
 - `items` (WAG-312, additive): the items of the newest round, as `Case.options` is the newest option set. Always set;
