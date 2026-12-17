@@ -14,12 +14,13 @@ struct ClosedCaseTests {
 
     private func make(
         id: String = "c1", reason: ClosedReason? = nil, said: String? = nil, next: String? = nil,
-        closedAt: String? = nil, newer: String? = nil, dismissedAt: String? = nil, updatedAt: String = "2026-12-17T10:00:00Z"
+        closedAt: String? = nil, newer: String? = nil, dismissedAt: String? = nil, updatedAt: String = "2026-12-17T10:00:00Z",
+        options: [Option] = [Option(id: "a", label: "Postgres"), Option(id: "b", label: "SQLite")]
     ) -> Case {
         Case(
             id: id, taskId: "t1", kind: .question, title: "Title \(id)", need: "N", why: "W",
             recommendation: "a", recommendationWhy: "RW",
-            options: [Option(id: "a", label: "Postgres"), Option(id: "b", label: "SQLite")],
+            options: options,
             status: .resolved, hasArtifact: false, dismissedAt: dismissedAt,
             createdAt: "2026-12-17T09:00:00Z", updatedAt: updatedAt,
             closedReason: reason, chatSaid: said, chatNext: next, chatClosedAt: closedAt, overtakenByCaseId: newer)
@@ -103,6 +104,58 @@ struct ClosedCaseTests {
         #expect(ClosedCaseDisplay.firstOptionTitles(for: make(reason: .decidedInChat)) == ["Postgres", "SQLite"])
     }
 
+    @Test func optionRowsUseTheTitleThenTheText() {
+        #expect(ClosedCaseDisplay.optionRow(Option(id: "a", label: "Use Postgres for all data")).title == "Use Postgres for all data")
+        #expect(ClosedCaseDisplay.optionRow(Option(id: "a", label: "Use Postgres for all data")).detail == nil)
+        let titled = ClosedCaseDisplay.optionRow(Option(id: "a", label: "Use Postgres for all data", title: "Postgres"))
+        #expect(titled.title == "Postgres" && titled.detail == "Use Postgres for all data")
+    }
+
+    @Test func firstOptionsBlockShowsOnlyWithOptions() {
+        #expect(ClosedCaseDisplay.showsFirstOptions(make(reason: .decidedInChat)))
+        #expect(ClosedCaseDisplay.showsFirstOptions(make(reason: .overtaken)))
+        #expect(!ClosedCaseDisplay.showsFirstOptions(make(reason: .decidedInChat, options: [])))
+    }
+
+    @Test func newerAskBoxShowsOnlyWithTheNewerCase() {
+        #expect(ClosedCaseDisplay.showsNewerBox(make(id: "c2")))
+        #expect(!ClosedCaseDisplay.showsNewerBox(nil))
+    }
+
+    @Test func decidedHeaderNamesTheAgentAndTheTime() {
+        let utc = TimeZone(identifier: "UTC")!
+        let item = make(reason: .decidedInChat, closedAt: "2026-12-17T10:47:00Z")
+        #expect(ClosedCaseDisplay.decidedHeader(for: item, timeZone: utc) == "Decided in the chat · \(item.runtimeLabel) · 10:47")
+        let noTime = make(reason: .decidedInChat)
+        #expect(ClosedCaseDisplay.decidedHeader(for: noTime, timeZone: utc) == "Decided in the chat · \(noTime.runtimeLabel)")
+    }
+
+    @Test func overtakenWordsHandleAnUnknownTime() {
+        let utc = TimeZone(identifier: "UTC")!
+        let at = KnockDateFormat.date(from: "2026-12-17T10:48:00Z")
+        #expect(ClosedCaseDisplay.overtakenBody(newerAskedAt: at, timeZone: utc)
+            == "The agent asked again at 10:48, so this ask no longer needs you. Nothing was picked here.")
+        #expect(ClosedCaseDisplay.overtakenBody(newerAskedAt: nil, timeZone: utc)
+            == "The agent asked again, so this ask no longer needs you. Nothing was picked here.")
+        #expect(ClosedCaseDisplay.newerKicker(newerAskedAt: at, timeZone: utc) == "NEWER ASK · 10:48")
+        #expect(ClosedCaseDisplay.newerKicker(newerAskedAt: nil, timeZone: utc) == "NEWER ASK")
+    }
+
+    @Test func nextLinesSplitAndDropEmptyOnes() {
+        let item = make(reason: .decidedInChat, next: "Set it up.\n\n  Run the tests. \n")
+        #expect(ClosedCaseDisplay.nextLines(for: item) == ["Set it up.", "Run the tests."])
+        #expect(ClosedCaseDisplay.nextLines(for: make(reason: .decidedInChat)).isEmpty)
+    }
+
+    @Test func pageHeaderSaysDecidedOrClosedAndHasNoWaiting() {
+        let now = KnockDateFormat.date(from: "2026-12-17T12:00:00Z")!
+        let decided = ClosedCaseDisplay.headerMeta(for: make(reason: .decidedInChat, closedAt: "2026-12-17T10:47:00Z"), now: now, timeZone: TimeZone(identifier: "UTC")!)
+        #expect(decided.hasSuffix("· decided 10:47"))
+        let closed = ClosedCaseDisplay.headerMeta(for: make(reason: .overtaken, updatedAt: "2026-12-17T10:48:00Z"), now: now, timeZone: TimeZone(identifier: "UTC")!)
+        #expect(closed.hasSuffix("· closed 10:48"))
+        #expect(TopBarMeta(decided).waiting == nil)
+    }
+
     @Test func openNewerNeedsATarget() {
         #expect(ClosedCaseDisplay.canOpenNewer(make(reason: .overtaken, newer: "c2")))
         #expect(!ClosedCaseDisplay.canOpenNewer(make(reason: .overtaken)))
@@ -113,6 +166,10 @@ struct ClosedCaseTests {
             ClosedCaseDisplay.decidedTitle, ClosedCaseDisplay.nextLabel, ClosedCaseDisplay.firstOptionsTitle,
             ClosedCaseDisplay.notUsed, ClosedCaseDisplay.gotIt, ClosedCaseDisplay.notWhatISaid,
             ClosedCaseDisplay.notePlaceholder, ClosedCaseDisplay.overtakenLine, ClosedCaseDisplay.openNewerAsk,
+            ClosedCaseDisplay.decidedHeader(for: make(reason: .decidedInChat, closedAt: "2026-12-17T10:47:00Z")),
+            ClosedCaseDisplay.overtakenBody(newerAskedAt: Date()), ClosedCaseDisplay.overtakenBody(newerAskedAt: nil),
+            ClosedCaseDisplay.newerKicker(newerAskedAt: Date()), ClosedCaseDisplay.decidedPill, ClosedCaseDisplay.overtakenPill,
+            ClosedCaseDisplay.send,
         ]
         for word in words { #expect(!word.contains("\u{2014}")) }
     }
