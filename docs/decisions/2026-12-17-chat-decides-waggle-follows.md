@@ -46,6 +46,8 @@ the ask closes as Decided in chat. A new ask from the same session closes the ol
   sit inside the normal case pane (breadcrumb, title) and follow the OpenPencil boards n567 and n693:
   green dot header, "You wrote" quote with a honey bar, the agent's next steps in a grey box, the first
   options shown below with a "Not used" pill, the buttons inside the card.
+- Second review of PR #58 (same case): "approve". Merged; ships in 0.2.86 with the unread-answer fix
+  (`docs/decisions/2026-12-17-reply-clears-unread-answer.md`).
 
 ## Open questions
 - Exact copy of the "Decided in chat" card and the "Overtaken" row (boards are the starting point).
