@@ -1197,11 +1197,13 @@ final class AppModel: ObservableObject {
     func refreshCases() async throws {
         async let needsYouFetch = client.casesList(status: .needsYou)
         async let waitingFetch = client.casesList(status: .waitingOnAgent)
+        // An older daemon has no such list: that reads as none.
+        async let closedFetch: [Case] = (try? await client.casesListClosed()) ?? []
         let (needsYouRaw, waitingRaw) = try await (needsYouFetch, waitingFetch)
+        let closedRaw = await closedFetch
 
         applyLists(needsYouRaw: needsYouRaw, waitingRaw: waitingRaw)
-        // An older daemon has no such list: that reads as none.
-        applyClosed((try? await client.casesListClosed()) ?? [])
+        applyClosed(closedRaw)
         // A case whose answer was marked seen is no longer unread: a later answer may ask again.
         answerSeenRequested.formIntersection(needsYouCases.filter(\.answerUnread).map(\.id))
         checkQueueShowsEveryNeedsYou(daemonCount: needsYouRaw.count)

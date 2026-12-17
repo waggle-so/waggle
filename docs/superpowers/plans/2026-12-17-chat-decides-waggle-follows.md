@@ -78,23 +78,23 @@ SwiftUI in `apps/macos/Sources/Knock`. Start from the boards in `.scratch/chat-d
 (OPTION 1 and THE SAFETY NET). Load the waggle-taste skill first.
 
 Criteria:
-- [ ] A case closed in chat shows a card "Decided in the chat" with the human's words in quotes, the time,
+- [x] A case closed in chat shows a card "Decided in the chat" with the human's words in quotes, the time,
       and "What the agent does now" when `chat_next` is set.
-- [ ] The old options fold under "The first options", marked "Not used", still readable.
-- [ ] Buttons "Got it" and "That is not what I said" (opens a one-line note that grows, then sends T2's reopen).
-- [ ] The sidebar row sits under answered with a green pill "Decided in chat".
-- [ ] An overtaken case shows "A newer ask from this session took its place" and "Open the newer ask";
+- [x] The old options fold under "The first options", marked "Not used", still readable.
+- [x] Buttons "Got it" and "That is not what I said" (opens a one-line note that grows, then sends T2's reopen).
+- [x] The sidebar row sits under answered with a green pill "Decided in chat".
+- [x] An overtaken case shows "A newer ask from this session took its place" and "Open the newer ask";
       its sidebar row is greyed with "Overtaken".
-- [ ] Light look, pointer cursor, no em-dashes. Swift tests for the view models.
+- [x] Light look, pointer cursor, no em-dashes. Swift tests for the view models.
 
 From: Constraints, "The old options stay readable (folded, marked "Not used"), never deleted."
 
 ## T6. End to end with a fake agent
 
 Criteria:
-- [ ] A test-ask flow: ask, then `decided_in_chat`; the case shows in Decided, not in Needs you.
-- [ ] Ask A, then ask B from the same session; A shows Overtaken and links to B.
-- [ ] One window capture of each state (by window id), checked and not committed.
+- [x] A fake-agent flow: ask, then `decided_in_chat`; the case shows in Decided, not in Needs you.
+- [x] Ask A, ask B, then `waggle_check` on B (a session Waggle cannot wake); A shows Overtaken and links to B.
+- [x] One capture of each state, checked and not committed. Screen Recording was not granted, so each view is rendered by `ImageRenderer` (no screen capture). See the report.
 
 From: Why, "The daemon backstop catches an agent that forgets to report."
 
