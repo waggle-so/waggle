@@ -166,9 +166,13 @@ export class Store {
 
   // --- reads ---
 
-  listCases(status?: CaseStatus): Case[] {
+  listCases(status?: CaseStatus, closedOnly = false): Case[] {
+    const where = [
+      status ? (status === "needs_you" ? "(c.status = 'needs_you' OR c.answer_unread = 1)" : "c.status = ?") : null,
+      closedOnly ? "c.closed_reason IS NOT NULL" : null,
+    ].filter((w) => w !== null);
     const sql = `${caseSelectColumns()}
-      ${status ? (status === "needs_you" ? "WHERE (c.status = 'needs_you' OR c.answer_unread = 1)" : "WHERE c.status = ?") : ""}
+      ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}
       ORDER BY c.created_at DESC`;
     // WAG-431: a case with an unread answer is in Needs you, whatever its own status is.
     const rows = (

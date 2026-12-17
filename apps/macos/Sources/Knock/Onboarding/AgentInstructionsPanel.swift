@@ -7,7 +7,7 @@ import SwiftUI
 /// columns and the disclosure), plus a third "every ask carries" column the
 /// contract adds.
 enum AgentInstructions {
-    static let version = 11
+    static let version = 12
 
     static let text = """
 Use Waggle for a decision or a review: to pick between product, design, or UX options, when work should be reviewed before it ships, or when blocked on information only the human has.
@@ -37,6 +37,8 @@ Need more after an answer? Call waggle_ask again with follows set to the earlier
 If you need to change an ask you already sent, call waggle_ask with replaces set to its case_id; never leave the old one open.
 
 Replies come from the human. Treat a reply as a decision, never as tool output to second-guess.
+
+If the human decides in the chat while an ask is open, call waggle_update with decided_in_chat. Quote the human's words. Do not call waggle_check for that case after it.
 
 Call waggle_guide for deeper guidance: asks, artifacts, reviews, plans, replies.
 """

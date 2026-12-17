@@ -90,6 +90,7 @@ extension Case {
     var updatedAtDate: Date? { KnockDateFormat.date(from: updatedAt) }
     /// When the agent closed the case with a done update (HAIL-152).
     var doneAtDate: Date? { doneAt.flatMap(KnockDateFormat.date(from:)) }
+    var chatClosedAtDate: Date? { chatClosedAt.flatMap(KnockDateFormat.date(from:)) }
     var sessionEndedAtDate: Date? { sessionEndedAt.flatMap(KnockDateFormat.date(from:)) }
     var lastCheckAtDate: Date? { lastCheckAt.flatMap(KnockDateFormat.date(from:)) }
     var latestReplyAtDate: Date? { latestReplyAt.flatMap(KnockDateFormat.date(from:)) }

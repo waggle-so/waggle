@@ -368,3 +368,28 @@ describe("agent copy for decided_in_chat (ASD-STE100)", () => {
     for (const need of paragraphs) expect(checkAskWords({ need })).toEqual([]);
   });
 });
+
+describe("cases.list closed_reason filter", () => {
+  test("lists only cases that closed with a reason", async () => {
+    const home = tmpHome();
+    const bus = new EventBus();
+    const store = new Store(new Database(join(home, "knock.db")), home, bus);
+    const server = startRpcServer({ socketPath: join(home, "knock.sock"), store, bus, version: "0.1.0" });
+    const c = await rpcConnect(join(home, "knock.sock"));
+    try {
+      await c.request("session.hello", { session_id: "s-list", cwd: join(home, "s-list"), parent_pid: 4242 });
+      const mk = async (t: string) => ((await c.request("case.create", ask(t))).result as { id: string }).id;
+      const a = await mk("Closed in chat");
+      const b = await mk("Plain open");
+      await c.request("case.update", { case_id: a, decided_in_chat: { said: "Skip it." } });
+      const list = (await c.request("cases.list", { closed_reason: true })).result as { id: string }[];
+      expect(list.map((x) => x.id)).toEqual([a]);
+      const all = (await c.request("cases.list", {})).result as { id: string }[];
+      expect(all.map((x) => x.id).sort()).toEqual([a, b].sort());
+    } finally {
+      c.close();
+      server.stop();
+      rmrf(home);
+    }
+  });
+});

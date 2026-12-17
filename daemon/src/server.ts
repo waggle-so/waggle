@@ -324,7 +324,10 @@ export function startRpcServer(opts: {
         params: CasesListParams,
         handle: (p) =>
           store
-            .listCases((p as { status?: "needs_you" | "waiting_on_agent" | "resolved" }).status)
+            .listCases(
+              (p as { status?: "needs_you" | "waiting_on_agent" | "resolved" }).status,
+              (p as { closed_reason?: true }).closed_reason === true,
+            )
             .map(toCaseListRow),
       },
     ],

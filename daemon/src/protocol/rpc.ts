@@ -45,6 +45,8 @@ export type Event = z.infer<typeof Event>;
 
 export const CasesListParams = z.object({
   status: z.enum(["needs_you", "waiting_on_agent", "resolved"]).optional(),
+  // true: only the cases that closed with no reply (decided in chat, or overtaken). The app lists them in Answered.
+  closed_reason: z.literal(true).optional(),
 });
 export type CasesListParams = z.infer<typeof CasesListParams>;
 // A `cases.list` row is a Case that leaves out `first_options` while it equals `options` (PERF-4).

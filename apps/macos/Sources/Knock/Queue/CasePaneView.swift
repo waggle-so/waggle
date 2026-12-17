@@ -28,7 +28,11 @@ struct CasePaneView: View {
 
     var body: some View {
         Group {
-            if let detail = model.selectedCaseDetail {
+            if let detail = model.selectedCaseDetail, detail.case.closedReason != nil {
+                // Decided in the chat, or overtaken by a newer ask: no reply to give.
+                ClosedCasePane(model: model, item: detail.case)
+                    .id(detail.case.id)
+            } else if let detail = model.selectedCaseDetail {
                 CasePaneDetailView(
                     model: model, detail: detail,
                     isBothFolded: isBothFolded, onToggleBothFolded: onToggleBothFolded)

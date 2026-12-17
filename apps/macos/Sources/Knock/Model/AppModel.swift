@@ -54,6 +54,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var waitingOnAgentCases: [Case] = [] {
         didSet { if oldValue != waitingOnAgentCases { regroupAnswered() } }
     }
+    /// Cases that closed with no reply: decided in the chat, or overtaken by a newer ask. They are `resolved`, so
+    /// neither list above holds them. They list under Answered and never raise an alert or a badge.
+    @Published private(set) var closedCases: [Case] = [] {
+        didSet { if oldValue != closedCases { regroupAnswered() } }
+    }
     /// Cases an "Ask less" rule decided today (WAG-412), newest first. Empty while the feature is off. They are never in
     /// `needsYouCases`, so they raise no badge and no notification.
     @Published private(set) var autoDecidedToday: [Case] = []
@@ -236,7 +241,8 @@ final class AppModel: ObservableObject {
             return
         }
         regroupCount += 1
-        let split = AnswerGrouping.split(waiting: waitingOnAgentCases, allCases: needsYouCases + waitingOnAgentCases, now: now)
+        let split = AnswerGrouping.split(
+            waiting: waitingOnAgentCases, allCases: needsYouCases + waitingOnAgentCases, closed: closedCases, now: now)
         // Skip the assignment when nothing moved: a `@Published` write
         // re-renders the whole queue, and the clock ticks every minute.
         if split.waiting != stillWaitingCases { stillWaitingCases = split.waiting }
@@ -897,13 +903,15 @@ final class AppModel: ObservableObject {
     /// knows the outcome of. Clears the selection if this was the selected
     /// case, and starts (or restarts) the 5 s Undo toast.
     func dismiss(caseId: String) async {
-        guard let item = orderedCases.first(where: { $0.id == caseId }) else { return }
+        guard let item = orderedCases.first(where: { $0.id == caseId }) ?? closedCases.first(where: { $0.id == caseId })
+        else { return }
         do {
             _ = try await client.caseDismiss(caseId: caseId)
             // HAIL-130: the daemon also closes the case this one replaced, so drop it here too.
             let closedIds = [caseId] + (item.replacesCaseId.map { [$0] } ?? [])
             needsYouCases.removeAll { closedIds.contains($0.id) }
             waitingOnAgentCases.removeAll { closedIds.contains($0.id) }
+            closedCases.removeAll { closedIds.contains($0.id) }
             for id in closedIds {
                 deliveryStatusByCaseId.removeValue(forKey: id)
                 dropCachedDetail(id)
@@ -1023,7 +1031,7 @@ final class AppModel: ObservableObject {
     /// The case as the lists hold it, with the session fields a session event changes (WAG-258): the
     /// open pane reads these instead of its cached detail, which no session event refreshes.
     func listedCase(id: String) -> Case? {
-        needsYouCases.first { $0.id == id } ?? waitingOnAgentCases.first { $0.id == id }
+        needsYouCases.first { $0.id == id } ?? waitingOnAgentCases.first { $0.id == id } ?? closedCases.first { $0.id == id }
     }
 
     /// Removes the toast, only if it is still the one the caller timed.
@@ -1144,6 +1152,30 @@ final class AppModel: ObservableObject {
         ))
     }
 
+    /// Sets the cases that closed with no reply (decided in chat, overtaken). A dismissed one leaves the list.
+    func applyClosed(_ raw: [Case]) {
+        closedCases = Self.newestFirst(raw.filter { $0.closedReason != nil && $0.dismissedAt == nil })
+    }
+
+    /// "That is not what I said": the case returns to Needs you and the agent gets the note on its next check.
+    func reopenChatDecision(caseId: String, note: String?) async {
+        do {
+            _ = try await client.caseReopenChatDecision(caseId: caseId, note: note)
+            closedCases.removeAll { $0.id == caseId }
+            invalidateDetail(caseId)
+            try await refreshCases()
+            await open(caseId: caseId)
+        } catch {
+            lastErrorMessage = "\(error)"
+        }
+    }
+
+    /// "Open the newer ask" on an overtaken case.
+    func openNewerAsk(of item: Case) async {
+        guard let newer = item.overtakenByCaseId else { return }
+        await open(caseId: newer, source: .queue)
+    }
+
     /// Sets both lists. One regroup for the pair, and none when neither list changed.
     func applyLists(needsYouRaw: [Case], waitingRaw: [Case]) {
         regroupSuspended = true
@@ -1168,6 +1200,8 @@ final class AppModel: ObservableObject {
         let (needsYouRaw, waitingRaw) = try await (needsYouFetch, waitingFetch)
 
         applyLists(needsYouRaw: needsYouRaw, waitingRaw: waitingRaw)
+        // An older daemon has no such list: that reads as none.
+        applyClosed((try? await client.casesListClosed()) ?? [])
         // A case whose answer was marked seen is no longer unread: a later answer may ask again.
         answerSeenRequested.formIntersection(needsYouCases.filter(\.answerUnread).map(\.id))
         checkQueueShowsEveryNeedsYou(daemonCount: needsYouRaw.count)

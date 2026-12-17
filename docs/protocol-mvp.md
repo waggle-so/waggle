@@ -1496,6 +1496,8 @@ alert. Two asks sent together stay open: the session checks both, so each has a 
 - A `waggle_check` on an overtaken case settles at once: "This case is closed: a newer ask from this session took
   its place. No answer will come. Check the newer ask."
 
+**Listing.** `cases.list { status?, closed_reason?: true }`. With `closed_reason: true` the list holds only cases that have a `closed_reason` (any status). The app uses it to show decided-in-chat and overtaken cases in Answered, since they are `resolved` and the app lists only `needs_you` and `waiting_on_agent`.
+
 **Reopen: "That is not what I said".** `case.reopen_chat_decision { case_id, note? }` works on a case with
 `closed_reason = decided_in_chat`. It returns the case to `needs_you` in one write, clears `closed_reason`, sets
 `chat_reopened_at` and keeps `chat_said` and `chat_next`. It also stores the human's note as a queued reply of

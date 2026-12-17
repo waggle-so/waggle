@@ -1053,6 +1053,12 @@ struct AutoDecided: Codable, Equatable, Sendable {
     let at: String
 }
 
+/// Why a case closed with no reply (daemon `ClosedReason`).
+enum ClosedReason: String, Codable, Sendable {
+    case decidedInChat = "decided_in_chat"
+    case overtaken
+}
+
 struct Case: Codable, Equatable, Sendable, Identifiable {
     enum Kind: String, Codable, Sendable {
         case question
@@ -1202,6 +1208,20 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
     let sessionEndedAt: String?
     /// How a rule decided this case (WAG-412, "Ask less"). `nil` for a case a person decided, and for an older daemon.
     var autoDecided: AutoDecided? = nil
+    /// Why the case closed with no reply (docs/protocol-mvp.md "Chat decides, Waggle follows"): `decided_in_chat`
+    /// or `overtaken`. `nil` for any other case, after a reopen, and from an older daemon. A value this app
+    /// does not know decodes as `nil`.
+    var closedReason: ClosedReason? = nil
+    /// The human's words from the chat, as the agent quoted them. Kept after a reopen, as history.
+    var chatSaid: String? = nil
+    /// What the agent does now, as it said. Optional.
+    var chatNext: String? = nil
+    /// When the case closed as decided in chat.
+    var chatClosedAt: String? = nil
+    /// When the human said "That is not what I said".
+    var chatReopenedAt: String? = nil
+    /// The newer ask that took the place of an overtaken case.
+    var overtakenByCaseId: String? = nil
     /// The owning task's name/project, denormalized directly onto `Case`
     /// (daemon/src/protocol/nouns.ts: "so `cases.list` alone can render a
     /// queue row ... without a per-row `cases.get`") - this has been true of
@@ -1277,6 +1297,12 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         case sessionClientName = "session_client_name"
         case sessionEndedAt = "session_ended_at"
         case autoDecided = "auto_decided"
+        case closedReason = "closed_reason"
+        case chatSaid = "chat_said"
+        case chatNext = "chat_next"
+        case chatClosedAt = "chat_closed_at"
+        case chatReopenedAt = "chat_reopened_at"
+        case overtakenByCaseId = "overtaken_by_case_id"
         case taskName = "task_name"
         case project
         case createdAt = "created_at"
@@ -1353,6 +1379,12 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         sessionClientName = try c.decodeIfPresent(String.self, forKey: .sessionClientName)
         sessionEndedAt = try c.decodeIfPresent(String.self, forKey: .sessionEndedAt)
         autoDecided = try? c.decodeIfPresent(AutoDecided.self, forKey: .autoDecided)
+        closedReason = (try? c.decodeIfPresent(ClosedReason.self, forKey: .closedReason)) ?? nil
+        chatSaid = try c.decodeIfPresent(String.self, forKey: .chatSaid)
+        chatNext = try c.decodeIfPresent(String.self, forKey: .chatNext)
+        chatClosedAt = try c.decodeIfPresent(String.self, forKey: .chatClosedAt)
+        chatReopenedAt = try c.decodeIfPresent(String.self, forKey: .chatReopenedAt)
+        overtakenByCaseId = try c.decodeIfPresent(String.self, forKey: .overtakenByCaseId)
         taskName = try c.decodeIfPresent(String.self, forKey: .taskName) ?? ""
         project = try c.decodeIfPresent(String.self, forKey: .project) ?? ""
         createdAt = try c.decode(String.self, forKey: .createdAt)
@@ -1394,8 +1426,16 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         plan: PlanInfo? = nil, artifactKind: ArtifactKind? = nil,
         optionsSeq: Int = 0, roundQuestion: String? = nil,
         questions: [Question] = [], latestReplyAnswers: [PointAnswer] = [], latestReplyAnswerText: String? = nil,
-        items: [Item] = [], answerUnread: Bool = false
+        items: [Item] = [], answerUnread: Bool = false,
+        closedReason: ClosedReason? = nil, chatSaid: String? = nil, chatNext: String? = nil,
+        chatClosedAt: String? = nil, chatReopenedAt: String? = nil, overtakenByCaseId: String? = nil
     ) {
+        self.closedReason = closedReason
+        self.chatSaid = chatSaid
+        self.chatNext = chatNext
+        self.chatClosedAt = chatClosedAt
+        self.chatReopenedAt = chatReopenedAt
+        self.overtakenByCaseId = overtakenByCaseId
         self.answerUnread = answerUnread
         self.items = items
         self.questions = questions
