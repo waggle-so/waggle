@@ -73,6 +73,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     home = tmpHome();
     bus = new EventBus();
     store = new Store(new Database(join(home, "knock.db")), home, bus);
+    store.overtakeGraceMs = 0;
     bus.subscribe((e) => events.push(e));
     server = startRpcServer({ socketPath: join(home, "knock.sock"), store, bus, version: "0.1.0" });
   });
@@ -226,6 +227,22 @@ describe("decided_in_chat and the overtaken backstop", () => {
     expect(store.caseById(a)!.status).toBe("needs_you");
     expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
     expect(store.caseById(b)!.status).toBe("needs_you");
+  });
+
+  test("safety net: within the grace time, a check on the newer ask first does not close the older ask", async () => {
+    store.overtakeGraceMs = 60_000;
+    try {
+      const c = await session("s-over-grace");
+      const a = await create(c, "Ask one");
+      const b = await create(c, "Ask two");
+      await check(c, b);
+      expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
+      await check(c, a);
+      await check(c, b);
+      expect(store.caseById(a)!.status).toBe("needs_you");
+    } finally {
+      store.overtakeGraceMs = 0;
+    }
   });
 
   test("safety net: a check on the older ask before the newer one existed does not count", async () => {

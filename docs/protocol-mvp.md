@@ -1480,6 +1480,7 @@ older ask O only when all of these are true:
 - O has `status = needs_you`, no reply of any state, and is not done, dismissed, withdrawn, decided by a rule or
   already closed.
 - No `case.wait` on O happened after N was created, and none is open on O now. A wait that is open counts as a check.
+- N was created at least 5 minutes ago (`Store.overtakeGraceMs`). An agent that holds two asks checks them one after the other, in any order; the grace keeps O open while it does.
 - N is open, with no reply, and was not sent with `replaces`.
 - Waggle cannot wake the session (`can_nudge` false, no mod attached). A session that Waggle can wake (Claude Code,
   HAIL-181) does not check an ask until Waggle wakes it, so a missing check on O is normal there and the net does not

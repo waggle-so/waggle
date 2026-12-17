@@ -1337,6 +1337,10 @@ export class Store {
   // newer ask `newCaseId`. An older ask of the same task closes as overtaken when it is open with no reply and the
   // session made no check on it after the newer ask was created (`isHeld` says a wait on it is open now, which counts
   // as a check). The caller skips a session that Waggle can wake. No alert. Returns the closed case ids.
+  // Grace after the newer ask is created: an agent that holds two asks checks them one after the other, in any
+  // order. Only an older ask with no check for this long after the newer one closes. Tests set it to 0.
+  overtakeGraceMs = 5 * 60_000;
+
   overtakeForgotten(newCaseId: string, isHeld: (caseId: string) => boolean): string[] {
     const n = this.db
       .query(
@@ -1358,6 +1362,7 @@ export class Store {
       | undefined;
     if (!n || n.replaces_case_id !== null || n.status !== "needs_you") return [];
     if (n.done_at || n.dismissed_at || n.withdrawn_at || n.auto_at || n.closed_reason) return [];
+    if (Date.now() - Date.parse(n.created_at) < this.overtakeGraceMs) return [];
     const older = this.db
       .query(
         `SELECT c.id FROM cases c

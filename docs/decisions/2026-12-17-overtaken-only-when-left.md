@@ -17,6 +17,7 @@ on it: no waggle_check for it after the new ask. Two asks sent together both sta
 - Ask O is overtaken by a newer ask N only when: same session and task, O is open with no reply, and the
   session called waggle_check on N while it made no waggle_check on O after N was created.
 - The daemon checks this when the session calls waggle_check on N, not when N is created.
+- Grace: the close happens only when N is at least 5 minutes old, so the order of the agent's checks on O and N does not matter (added at fold, WAG-432-app choice 3).
 - A session that Waggle can wake (Claude Code) does not check an ask until Waggle wakes it. A missing check
   on O is normal there, so the safety net does not run for such a session. It relies on the agent's
   decided_in_chat report. (Agent's reading of the rule; OMP and Codex are the sessions it protects.)
