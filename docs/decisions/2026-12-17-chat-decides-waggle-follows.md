@@ -42,6 +42,10 @@ the ask closes as Decided in chat. A new ask from the same session closes the ol
 - Plan review (same case): "Approve and build". The plan is
   `docs/superpowers/plans/2026-12-17-chat-decides-waggle-follows.md`; T1 to T6 are built on a new
   branch and sent as one pull request for review.
+- Review of PR #58 (case c_dbc9e068): "match_boards". The Decided in chat card and the Overtaken card
+  sit inside the normal case pane (breadcrumb, title) and follow the OpenPencil boards n567 and n693:
+  green dot header, "You wrote" quote with a honey bar, the agent's next steps in a grey box, the first
+  options shown below with a "Not used" pill, the buttons inside the card.
 
 ## Open questions
 - Exact copy of the "Decided in chat" card and the "Overtaken" row (boards are the starting point).
