@@ -95,6 +95,37 @@ struct AnswerCardTests {
         #expect(model.requestAnswerSeen(for: unread) == false)
     }
 
+    private func attendedModel(attended: Bool) -> AppModel {
+        let model = AppModel(
+            client: KnockClient(socketPath: "/tmp/knock-nonexistent-\(UUID().uuidString).sock"),
+            environment: isolatedKnockEnvironment(), bundleIdentifier: TestCopyEnvironment.releaseBundleIdentifier)
+        model.isAttended = { attended }
+        return model
+    }
+
+    @Test func anAnswerOnTheSelectedCaseIsMarkedSeenOnceWhileAttended() {
+        let model = attendedModel(attended: true)
+        model.applyLists(needsYouRaw: [Self.makeCase(id: "c1", answerUnread: true)], waitingRaw: [])
+        model.selectForTesting("c1")
+        #expect(model.markSelectedAnswerSeenIfAttended())
+        #expect(model.markSelectedAnswerSeenIfAttended() == false)
+    }
+
+    @Test func anAnswerOnAnotherCaseIsNotMarkedSeen() {
+        let model = attendedModel(attended: true)
+        model.applyLists(
+            needsYouRaw: [Self.makeCase(id: "c1", answerUnread: true), Self.makeCase(id: "c2")], waitingRaw: [])
+        model.selectForTesting("c2")
+        #expect(model.markSelectedAnswerSeenIfAttended() == false)
+    }
+
+    @Test func anAnswerIsNotMarkedSeenWhileTheAppIsInactive() {
+        let model = attendedModel(attended: false)
+        model.applyLists(needsYouRaw: [Self.makeCase(id: "c1", answerUnread: true)], waitingRaw: [])
+        model.selectForTesting("c1")
+        #expect(model.markSelectedAnswerSeenIfAttended() == false)
+    }
+
     // MARK: Render evidence
 
     private var folder: URL? {
