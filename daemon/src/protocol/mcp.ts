@@ -116,7 +116,8 @@ export const KNOCK_UPDATE_DESCRIPTION =
   "For a closing note after the work is finished, send done: true. The human sees it as information " +
   "and taps Got it; no answer comes back, so do not wait or call waggle_check. Send items " +
   "only when you need a new decision. Send sources to cite where a claim in the message comes from, with [[s:id]] in the text. Cite each source. " +
-  "If the human asked a question in their reply, put the full answer in answer (also with done or working).";
+  "If the human asked a question in their reply, put the full answer in answer (also with done or working). " +
+  "If the human decided in the chat while an ask is open, send decided_in_chat with their words quoted. This closes the case.";
 
 export const KNOCK_GUIDE_DESCRIPTION =
   "Read Waggle's guide docs (HAIL-38). Call with no arguments for a short index of topics and " +
@@ -556,6 +557,15 @@ export type KnockCheckInput = z.infer<typeof KnockCheckInput>;
 // fields the update is unchanged (old agents).
 // Strict: an unknown field is an error, never dropped without a word. An agent sent "artifacts" here
 // before update took it, got "ok", and its pictures never arrived.
+// A decision the human made in the chat (docs/decisions/2026-12-17-chat-decides-waggle-follows.md).
+export const DECIDED_SAID_MAX = 600;
+export const DECIDED_NEXT_MAX = 300;
+export const DecidedInChat = z.strictObject({
+  said: z.string().trim().min(1).max(DECIDED_SAID_MAX).describe("The human's words from the chat, quoted. 1 to 600 characters."),
+  next: z.string().trim().min(1).max(DECIDED_NEXT_MAX).optional().describe("What you do now. Up to 300 characters."),
+});
+export type DecidedInChat = z.infer<typeof DecidedInChat>;
+
 export const KnockUpdateObject = z.strictObject(
     {
       case_id: z.string().min(1),
@@ -610,6 +620,12 @@ export const KnockUpdateObject = z.strictObject(
             "message with it: no done, items, options, artifact or stage. Your next update without " +
             "working returns the case to the human.",
         ),
+      decided_in_chat: DecidedInChat.optional().describe(
+        "Send when the human decided in the chat while this ask was open. Say is the human's own words, quoted, " +
+          "not rephrased. Next is what you do now. This closes the case as Decided in chat: nothing comes back, " +
+          "so do not call waggle_check. Send it with an empty message, and with no items, options, working or done. " +
+          "Refused when a reply from the human is waiting: apply that reply first.",
+      ),
       reply_to_comment: z
         .object({
           comment_id: z.string().min(1).describe("The id of a comment in shared_comments."),
@@ -641,6 +657,21 @@ export const KnockUpdateObject = z.strictObject(
 );
 
 function checkUpdate(v: z.infer<typeof KnockUpdateObject>, ctx: z.RefinementCtx): void {
+    if (v.decided_in_chat !== undefined) {
+      const extras: string[] = [];
+      if (v.items !== undefined) extras.push("items");
+      if (v.options !== undefined) extras.push("options");
+      if (v.working !== undefined) extras.push("working");
+      if (v.done !== undefined) extras.push("done");
+      if (extras.length > 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: `decided_in_chat closes the case, so it cannot carry ${extras.join(", ")}: send it alone, or leave out decided_in_chat`,
+          path: ["decided_in_chat"],
+        });
+        return;
+      }
+    }
     if (v.working === true) {
       const extras: string[] = [];
       if (v.done === true) extras.push("done");

@@ -1,0 +1,287 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { join } from "node:path";
+import { EventBus } from "../src/events";
+import type { RpcServer } from "../src/server";
+import { startRpcServer } from "../src/server";
+import { Store } from "../src/store";
+import { KnockUpdateInput, MCP_TOOLS, LEGACY_TOOL_NAMES } from "../src/protocol";
+import type { Event, KnockAskInput } from "../src/protocol";
+import { rpcConnect, rmrf, tmpHome, type RpcClient } from "./helpers";
+
+// Chat decides, Waggle follows (docs/decisions/2026-12-17-chat-decides-waggle-follows.md): waggle_update
+// decided_in_chat, the overtaken backstop and case.reopen_chat_decision.
+
+const ask = (title: string, extra: Partial<KnockAskInput> = {}): KnockAskInput =>
+  ({
+    kind: "question",
+    title,
+    need: `${title} Pick one.`,
+    why: "Only the human knows",
+    recommendation: "a",
+    recommendation_why: "It is ready",
+    options: [
+      { id: "a", label: "Ship it" },
+      { id: "b", label: "Wait" },
+    ],
+    ...extra,
+  }) as KnockAskInput;
+
+describe("decided_in_chat schema", () => {
+  const base = { case_id: "c1", message: "" };
+  test("a valid payload passes, next is optional", () => {
+    expect(KnockUpdateInput.safeParse({ ...base, decided_in_chat: { said: "Use b." } }).success).toBe(true);
+    expect(KnockUpdateInput.safeParse({ ...base, decided_in_chat: { said: "Use b.", next: "I build b now." } }).success).toBe(true);
+  });
+  test("items, options, working and done are refused with it", () => {
+    const item = { id: "i", select: "reply" };
+    for (const extra of [
+      { items: [item] },
+      { options: [{ id: "x", label: "X" }], recommendation: "x" },
+      { working: true },
+      { done: true },
+    ]) {
+      const r = KnockUpdateInput.safeParse({ ...base, decided_in_chat: { said: "Use b." }, ...extra });
+      expect(r.success).toBe(false);
+      expect(JSON.stringify(r.error?.issues)).toContain("decided_in_chat closes the case");
+    }
+  });
+  test("said over 600 characters or empty fails; next over 300 fails", () => {
+    expect(KnockUpdateInput.safeParse({ ...base, decided_in_chat: { said: "x".repeat(601) } }).success).toBe(false);
+    expect(KnockUpdateInput.safeParse({ ...base, decided_in_chat: { said: "x".repeat(600) } }).success).toBe(true);
+    expect(KnockUpdateInput.safeParse({ ...base, decided_in_chat: { said: "" } }).success).toBe(false);
+    expect(KnockUpdateInput.safeParse({ ...base, decided_in_chat: { said: "ok", next: "x".repeat(301) } }).success).toBe(false);
+  });
+  test("the tool manifest carries the field on waggle_update and on the legacy knock_update alias", () => {
+    const tool = MCP_TOOLS.find((t) => t.name === "waggle_update")!;
+    expect(JSON.stringify(tool.inputSchema)).toContain("decided_in_chat");
+    expect(LEGACY_TOOL_NAMES.waggle_update).toBe("knock_update");
+    // The alias shares the schema of its tool, so it accepts the same field.
+    expect(KnockUpdateInput.safeParse({ ...base, decided_in_chat: { said: "Use b." } }).success).toBe(true);
+  });
+});
+
+describe("decided_in_chat and the overtaken backstop", () => {
+  let home: string;
+  let server: RpcServer;
+  let store: Store;
+  let bus: EventBus;
+  const events: Event[] = [];
+  const clients: RpcClient[] = [];
+
+  beforeAll(() => {
+    home = tmpHome();
+    bus = new EventBus();
+    store = new Store(new Database(join(home, "knock.db")), home, bus);
+    bus.subscribe((e) => events.push(e));
+    server = startRpcServer({ socketPath: join(home, "knock.sock"), store, bus, version: "0.1.0" });
+  });
+  afterAll(() => {
+    for (const c of clients.splice(0)) {
+      try {
+        c.close();
+      } catch {
+        // Already closed.
+      }
+    }
+    server.stop();
+    rmrf(home);
+  });
+
+  async function session(id: string): Promise<RpcClient> {
+    const client = await rpcConnect(join(home, "knock.sock"));
+    clients.push(client);
+    await client.request("session.hello", { session_id: id, cwd: join(home, id), parent_pid: 4242 });
+    return client;
+  }
+  async function create(client: RpcClient, title: string, extra: Partial<KnockAskInput> = {}): Promise<string> {
+    const res = await client.request("case.create", ask(title, extra));
+    if (res.error) throw new Error(JSON.stringify(res.error));
+    return (res.result as { id: string }).id;
+  }
+  const answer = (caseId: string, key: string) =>
+    store.submitReply(caseId, { idempotency_key: key, choice: "a", comments: [], captures: [] });
+
+  test("decided_in_chat: one write to resolved, words stored as sent, old options and rounds stay", async () => {
+    const c = await session("s-chat-1");
+    const id = await create(c, "Which database?");
+    const before = events.length;
+    const res = await c.request("case.update", {
+      case_id: id,
+      message: "",
+      decided_in_chat: { said: "Go with Postgres, we need JSON.", next: "I set up Postgres now." },
+    });
+    expect(res.error).toBeUndefined();
+    const closed = store.caseById(id)!;
+    expect(closed.status).toBe("resolved");
+    expect(closed.closed_reason).toBe("decided_in_chat");
+    expect(closed.chat_said).toBe("Go with Postgres, we need JSON.");
+    expect(closed.chat_next).toBe("I set up Postgres now.");
+    expect(closed.options.map((o) => o.id)).toEqual(["a", "b"]);
+    expect(store.listCases("needs_you").map((x) => x.id)).not.toContain(id);
+    // Only case.updated: no case.created, so no notification, Telegram or Slack message.
+    const types = events.slice(before).map((e) => e.type);
+    expect(types).toEqual(["case.updated"]);
+  });
+
+  test("a queued reply refuses the close and quotes the reply", async () => {
+    const c = await session("s-chat-2");
+    const id = await create(c, "Which cache?");
+    answer(id, "k-chat-2");
+    const res = await c.request("case.update", { case_id: id, message: "", decided_in_chat: { said: "Use b." } });
+    expect(res.error).toBeDefined();
+    expect(JSON.stringify(res.error)).toContain("already answered this ask in Waggle");
+    expect(JSON.stringify(res.error)).toContain("Ship it");
+    expect(store.caseById(id)!.closed_reason).toBeNull();
+    expect(store.caseById(id)!.status).toBe("waiting_on_agent");
+  });
+
+  test("grouped items close together", async () => {
+    const c = await session("s-chat-3");
+    const id = await create(c, "Two things", {
+      options: undefined,
+      recommendation: undefined,
+      recommendation_why: undefined,
+      items: [
+        { id: "x", question: "First?", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], recommendation: "a", group: { id: "g", title: "Setup" } },
+        { id: "y", question: "Second?", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], recommendation: "b", group: { id: "g", title: "Setup" } },
+      ],
+    } as Partial<KnockAskInput>);
+    await c.request("case.update", { case_id: id, message: "", decided_in_chat: { said: "A and B, in that order." } });
+    const closed = store.caseById(id)!;
+    expect(closed.closed_reason).toBe("decided_in_chat");
+    expect(closed.items).toHaveLength(2);
+  });
+
+  test("waggle_check on a case closed in chat answers at once", async () => {
+    const c = await session("s-chat-4");
+    const id = await create(c, "Which color?");
+    await c.request("case.update", { case_id: id, message: "", decided_in_chat: { said: "Blue." } });
+    const res = await c.request("case.wait", { case_id: id, wait_ms: 3000 });
+    expect(JSON.stringify(res.result)).toContain("decided in chat");
+    expect(JSON.stringify(res.result)).toContain("Blue.");
+  });
+
+  test("project.decisions counts the case with chat_said as the answer", async () => {
+    const c = await session("s-chat-5");
+    const id = await create(c, "Which font?");
+    await c.request("case.update", { case_id: id, message: "", decided_in_chat: { said: "Inter.", next: "I switch the font." } });
+    const project = store.caseById(id)!.project;
+    const decisions = store.projects.decisions(project);
+    const record = decisions.items.find((d) => d.case_id === id)!;
+    expect(record.pick).toBe("Inter.");
+    expect(record.why).toBe("I switch the font.");
+    expect(store.projects.stats(project).decisions).toBeGreaterThanOrEqual(1);
+    expect(decisions.total).toBe(decisions.items.length);
+  });
+
+  test("reopen: back to needs_you, chat_said kept, the next waggle_check returns the note", async () => {
+    const c = await session("s-chat-6");
+    const id = await create(c, "Which queue?");
+    await c.request("case.update", { case_id: id, message: "", decided_in_chat: { said: "Use SQS." } });
+    const app = await rpcConnect(join(home, "knock.sock"));
+    clients.push(app);
+    const res = await app.request("case.reopen_chat_decision", { case_id: id, note: "I said Kafka." });
+    expect(res.error).toBeUndefined();
+    const reopened = store.caseById(id)!;
+    expect(reopened.status).toBe("needs_you");
+    expect(reopened.closed_reason).toBeNull();
+    expect(reopened.chat_said).toBe("Use SQS.");
+    expect(reopened.chat_reopened_at).not.toBeNull();
+    expect(store.listCases("needs_you").map((x) => x.id)).toContain(id);
+    const check = await c.request("case.wait", { case_id: id, wait_ms: 3000 });
+    expect(JSON.stringify(check.result)).toContain("I said Kafka.");
+    // Reopening again changes nothing; a case never closed in chat cannot be reopened.
+    expect((await app.request("case.reopen_chat_decision", { case_id: id })).error).toBeUndefined();
+    const other = await create(c, "Another");
+    expect((await app.request("case.reopen_chat_decision", { case_id: other })).error).toBeDefined();
+    expect((await app.request("case.reopen_chat_decision", { case_id: "nope" })).error).toBeDefined();
+  });
+
+  test("backstop: a new ask closes an older open ask with no reply, in the same write, with no alert", async () => {
+    const c = await session("s-over-1");
+    const a = await create(c, "Old ask");
+    const before = events.length;
+    const b = await create(c, "New ask");
+    const old = store.caseById(a)!;
+    expect(old.status).toBe("resolved");
+    expect(old.closed_reason).toBe("overtaken");
+    expect(old.overtaken_by_case_id).toBe(b);
+    expect(store.caseById(b)!.status).toBe("needs_you");
+    const created = events.slice(before).filter((e) => e.type === "case.created");
+    expect(created.map((e) => e.case_id)).toEqual([b]);
+  });
+
+  test("backstop never closes a case with a queued reply", async () => {
+    const c = await session("s-over-2");
+    const a = await create(c, "Answered ask");
+    answer(a, "k-over-2");
+    await create(c, "Next ask");
+    expect(store.caseById(a)!.closed_reason).toBeNull();
+    expect(store.caseById(a)!.status).toBe("waiting_on_agent");
+  });
+
+  test("backstop never closes a case with a delivered reply", async () => {
+    const c = await session("s-over-2b");
+    const a = await create(c, "Answered ask");
+    const reply = answer(a, "k-over-2b");
+    store.markReplyDelivered(reply.id);
+    store.updateCase(a, { case_id: a, message: "One more thing." });
+    expect(store.caseById(a)!.status).toBe("needs_you");
+    await create(c, "Next ask");
+    expect(store.caseById(a)!.closed_reason).toBeNull();
+  });
+
+  test("backstop never closes a case of another session", async () => {
+    const c1 = await session("s-over-3a");
+    const c2 = await session("s-over-3b");
+    const a = await create(c1, "Session one ask");
+    await create(c2, "Session two ask");
+    expect(store.caseById(a)!.closed_reason).toBeNull();
+    expect(store.caseById(a)!.status).toBe("needs_you");
+  });
+
+  test("backstop never closes a case of another task of the same session", async () => {
+    const c = await session("s-over-4");
+    const own = await create(c, "Own task ask");
+    const sessionTask = store.caseById(own)!.task_id;
+    const topicTask = store.createTask({ name: "topic", project: store.caseById(own)!.project });
+    store.createCase(topicTask.id, ask("Topic ask"));
+    expect(store.caseById(own)!.closed_reason).toBeNull();
+    expect(sessionTask).not.toBe(topicTask.id);
+  });
+
+  test("replaces keeps the withdraw behaviour and the case is never overtaken too", async () => {
+    const c = await session("s-over-5");
+    const a = await create(c, "Replaced ask");
+    const other = await create(c, "Other ask");
+    expect(store.caseById(a)!.closed_reason).toBe("overtaken");
+    const d = await create(c, "Third ask");
+    const e = await create(c, "Replacement", { replaces: d });
+    const old = store.caseById(d)!;
+    expect(old.withdrawn_at).not.toBeNull();
+    expect(old.closed_reason).toBeNull();
+    expect(old.status).toBe("resolved");
+    expect(store.caseById(e)!.status).toBe("needs_you");
+    expect(other).toBeDefined();
+  });
+
+  test("a follows ask does not overtake the answered case it follows", async () => {
+    const c = await session("s-over-6");
+    const a = await create(c, "Followed ask");
+    answer(a, "k-over-6");
+    await create(c, "Follow up", { follows: a });
+    expect(store.caseById(a)!.closed_reason).toBeNull();
+  });
+
+  test("a case dismissed, done or already closed in chat is left alone", async () => {
+    const c = await session("s-over-7");
+    const a = await create(c, "Closed in chat");
+    await c.request("case.update", { case_id: a, message: "", decided_in_chat: { said: "Skip it." } });
+    const d = await create(c, "Dismissed");
+    store.dismissCase(d);
+    await create(c, "New one");
+    expect(store.caseById(a)!.closed_reason).toBe("decided_in_chat");
+    expect(store.caseById(d)!.closed_reason).toBeNull();
+  });
+});

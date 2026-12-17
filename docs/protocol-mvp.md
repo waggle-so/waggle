@@ -824,6 +824,8 @@ Closing update (HAIL-152, operator decision 3 Oct):
 - A done update may also carry `answer` (WAG-431, see "A question in the reply").
 
 Progress note (WAG-377, operator decision, case c_840b440d):
+- `decided_in_chat` (optional object `{ said, next? }`) tells Waggle that the human decided in the chat. It closes the
+  case as Decided in chat. See "Chat decides, Waggle follows". It cannot carry `items`, `options`, `working` or `done`.
 - `working: true` (optional boolean) marks the update as a progress note: the agent is still working
   and needs no answer yet. A progress note carries only a `message` (and `sources`, `session_title`).
   The schema rejects `working: true` together with `done`, `items`, `options`, `artifact` or `stage`.
@@ -1334,6 +1336,7 @@ App and CLI methods:
 | `capture.image` | `{ capture_id, which: "raw" \| "annotated" }` | `{ capture_id, which, png_base64 }` (error `-32001` for an unknown capture) |
 | `case.dismiss` | `{ case_id }` | `Case` (resolved, `dismissed_at` set) |
 | `case.restore` | `{ case_id }` | `Case` (`dismissed_at` cleared, prior status restored) |
+| `case.reopen_chat_decision` | `{ case_id, note? }` | `Case` back in `needs_you` (see "Chat decides, Waggle follows"). `note` is up to 2000 characters. Unknown case: `-32001`. A case not closed as `decided_in_chat`: `-32014` |
 | `events.subscribe` | `{}` | stream of `Event` notifications |
 | `session.nudge` | `{ case_id }` | `{ sent: true }` or `{ sent: false, reason }` with `reason` = `session_closed` \| `not_supported` \| `already_picked_up` \| `rate_limited` \| `post_failed` (HAIL-76, see "Reply not picked up"). Unknown case: `-32001` |
 | `session.send_prompt` | `{ session_id, text }` | `{ sent: true }` or `{ sent: false, reason }` with `reason` = `session_closed` \| `not_supported` \| `post_failed` (HAIL-169). The text goes to the session's mod as one prompt, submitted as if typed; a busy session takes it when its turn ends. Needs a live session with an attached mod (`not_supported` otherwise). The text is never stored or logged |
@@ -1430,6 +1433,66 @@ Off by default. Decision record: `docs/decisions/2026-10-27-fewer-low-stakes-ask
   With the master off the section is absent.
 - **Usage log.** Migration 56 adds `usage.category` and `usage.rule_id` and the event `ask_auto_decided`. It holds the category slug and the rule id
   (`ask_less_<category>`), never ask or answer text. `ask_created` carries `category` (slug only) while the master is on. The export has both columns.
+
+### Chat decides, Waggle follows
+
+Record: `docs/decisions/2026-12-17-chat-decides-waggle-follows.md`. A human may decide in the agent's chat
+while a Waggle ask is open. Waggle follows in two ways. Both close the case with no reply and both leave
+Needs you. Neither raises an alert: the daemon writes only `case.updated`, never `case.created`, so no
+notification, Telegram message or Slack message goes out.
+
+**New case fields.** All are nullable and additive. An old app ignores them.
+
+| Field | Meaning |
+|---|---|
+| `closed_reason` | `"decided_in_chat"`, `"overtaken"` or `null`. `null` after a reopen |
+| `chat_said` | The human's words from the chat, as the agent quoted them. Kept after a reopen, as history |
+| `chat_next` | What the agent does now, as it said. Optional |
+| `chat_closed_at` | When the case closed as `decided_in_chat` |
+| `chat_reopened_at` | When the human sent `case.reopen_chat_decision` |
+| `overtaken_by_case_id` | The newer ask that took the place of an `overtaken` case |
+
+Storage: migration 63 adds these six columns to `cases`.
+
+**Close 1: decided in chat.** `waggle_update` / `case.update` take
+`decided_in_chat: { said: string (1..600), next?: string (1..300) }`. `message` stays required by the wire
+shape, send `""`. The legacy `knock_update` alias shares the schema and takes the same field.
+
+- The schema refuses `decided_in_chat` together with `items`, `options`, `working` or `done`.
+- One write: `status = resolved`, `closed_reason = decided_in_chat`, `chat_said` and `chat_next` stored as sent
+  (the schema trims the ends). The options, rounds and replies stay in the case history.
+- A reply from the human that the agent has not picked up (`queued`, or `failed` with `session_unreachable`)
+  refuses the close with error `-32013` (`chat_close_refused`). The text quotes that reply and tells the agent
+  to call `waggle_check` and apply it. A case already closed by dismiss, `replaces` or a rule is refused the
+  same way. A case that is `overtaken` or `decided_in_chat` already accepts the close: the human's words win,
+  `overtaken_by_case_id` clears.
+- A case with several items closes as one case. There is no per-item close.
+- `project.decisions` counts the case. Its `pick` is `chat_said` and its `why` is `chat_next` (or empty).
+- A `waggle_check` on a closed case, and a live wait, settles at once with a normal reply shape:
+  "This case is closed as decided in chat: \"...\". No answer will come from Waggle."
+
+**Close 2: overtaken (the backstop).** `case.create` (an ask, not `replaces`, not decided by a rule) closes every
+older case that has all of these: the same task (so the same session, as a session owns its own task and its topic
+tasks), `status = needs_you`, no reply of any state, not done, dismissed, withdrawn or already closed. The close
+is in the same write as the create. It sets `closed_reason = overtaken` and `overtaken_by_case_id` to the new case.
+
+- Never a case with a reply (queued, delivered or failed), never a case of another session, never a case of
+  another task, even of the same session (a topic task).
+- An ask with `replaces` runs no backstop. `replaces` keeps its exact behaviour (withdrawn, `withdrawn_at`), so the
+  two never apply to one case.
+- A `follows` ask runs the backstop. The case it follows has a reply when it was answered, so it is never closed.
+- A `waggle_check` on an overtaken case settles at once: "This case is closed: a newer ask from this session took
+  its place. No answer will come. Check the newer ask."
+
+**Reopen: "That is not what I said".** `case.reopen_chat_decision { case_id, note? }` works on a case with
+`closed_reason = decided_in_chat`. It returns the case to `needs_you` in one write, clears `closed_reason`, sets
+`chat_reopened_at` and keeps `chat_said` and `chat_next`. It also stores the human's note as a queued reply of
+intent `discuss`, with the text "That is not what I said in the chat." and the note. The next `waggle_check`
+returns that reply to the agent. A repeat call on a case already reopened returns the case unchanged. A case that
+was never closed in chat gets `-32014` (`case_not_chat_decided`). The agent then sends a new round with
+`waggle_update`.
+
+Error codes: `-32013` is `chat_close_refused`. `-32014` is `case_not_chat_decided`. Both are caller errors.
 
 ### `case.dismiss` / `case.restore` (HAIL-32)
 
@@ -2035,6 +2098,9 @@ no extra call:
 - `withdrawn_at` (HAIL-44) is set when a later ask's `replaces` withdrew this case, the same way
   `dismissed_at` is set by `case.dismiss`; `null` for a case that was never replaced. A withdrawn
   case disappears from the queue the same way a dismissed one does. There is no restore.
+- `closed_reason`, `chat_said`, `chat_next`, `chat_closed_at`, `chat_reopened_at` and `overtaken_by_case_id`
+  (all nullable and additive) describe a case that closed with no reply from the human. See "Chat decides,
+  Waggle follows" below. A case withdrawn by `replaces` has `withdrawn_at` and no `closed_reason`.
 
 Session methods (shim only), settled in KNOCK-01:
 
@@ -2171,6 +2237,10 @@ case:   needs_you ──reply──► waiting_on_agent ──waggle_update─�
           └──── case.dismiss ┴──► resolved ──case.restore──► needs_you or waiting_on_agent
           │                  │
           └──── replaces ────┴──► resolved (withdrawn_at set, no restore)
+          │                  │
+          ├──── waggle_update decided_in_chat ──► resolved (closed_reason decided_in_chat)
+          │                                          └─ case.reopen_chat_decision ──► needs_you (chat_said kept)
+          └──── a newer ask, same session and task, no reply ──► resolved (closed_reason overtaken)
                     └──────── resolved (reply delivered and agent session ended, or dismissed)
 
 reply:  queued ──agent fetched via waggle_ask/waggle_check──► delivered ──► apply_state pending

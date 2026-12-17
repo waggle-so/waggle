@@ -100,7 +100,7 @@ import type {
   SessionState,
   Task,
 } from "./protocol";
-import { AskCategory, AUTO_RULE_IDS, type UsageRuleId } from "./protocol/states";
+import { AskCategory, AUTO_RULE_IDS, type ClosedReason, type UsageRuleId } from "./protocol/states";
 import {
   dropUnknownMarkers,
   mapMarkedText,
@@ -479,6 +479,27 @@ export class Store {
         staged.forEach((artifact, i) => {
           events.push(this.insertRevisionRow(id, artifact, i + 1, ask.artifacts[i]?.name).event);
         });
+        // The backstop: a new ask (not `replaces`, not an auto-decided one) from this session closes every older
+        // open case of the same task that has no reply at all. Same write as the create. No alert.
+        if (input.replaces === undefined && auto === null) {
+          const older = this.db
+            .query(
+              `SELECT c.id FROM cases c
+               WHERE c.task_id = ? AND c.id <> ? AND c.status = 'needs_you'
+                 AND c.done_at IS NULL AND c.dismissed_at IS NULL AND c.withdrawn_at IS NULL AND c.auto_at IS NULL
+                 AND c.closed_reason IS NULL AND c.created_at <= ?
+                 AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.case_id = c.id)`,
+            )
+            .all(taskId, id, now) as { id: string }[];
+          for (const old of older) {
+            this.db
+              .query(
+                `UPDATE cases SET status = 'resolved', closed_reason = 'overtaken', overtaken_by_case_id = ?, updated_at = ? WHERE id = ?`,
+              )
+              .run(id, now, old.id);
+            events.push(this.appendEvent("case.updated", { case_id: old.id }));
+          }
+        }
         if (input.replaces !== undefined && replacedCaseRow !== null) {
           const queuedReply = this.db
             .query(`SELECT * FROM replies WHERE case_id = ? AND state = 'queued' ORDER BY created_at LIMIT 1`)
@@ -573,6 +594,12 @@ export class Store {
       follows_case_id: input.follows ?? null,
       replaces_case_id: input.replaces ?? null,
       withdrawn_at: null,
+      closed_reason: null,
+      chat_said: null,
+      chat_next: null,
+      chat_closed_at: null,
+      chat_reopened_at: null,
+      overtaken_by_case_id: null,
       done_at: null,
       working_note: null,
       last_check_at: null,
@@ -1632,6 +1659,7 @@ export class Store {
     session?: { id: string; cwd: string; knowsAnswer?: boolean },
   ): (Case & { words_warning: string | null }) | null {
     if (!this.caseExists(caseId)) return null;
+    if (rawInput.decided_in_chat !== undefined) return this.closeDecidedInChat(caseId, rawInput.decided_in_chat);
     // WAG-431: the newest reply may hold an open question. Only a shim that sends knows_answer is refused
     // for an update without answer; an old shim never is.
     const open = this.db
@@ -1814,6 +1842,85 @@ export class Store {
     }
     const updated = this.caseById(caseId);
     return updated ? { ...updated, words_warning: wordsWarningText } : null;
+  }
+
+  // waggle_update decided_in_chat: the human decided in the chat while the ask was open. One write: the case
+  // becomes resolved, closed_reason = decided_in_chat, chat_said and chat_next are stored as sent. It raises only
+  // case.updated, so no notification, Telegram or Slack message goes out. The options, rounds and replies stay.
+  // A reply waiting for the agent refuses the close: the agent must apply that answer first.
+  private closeDecidedInChat(caseId: string, decided: { said: string; next?: string }): Case & { words_warning: string | null } {
+    const row = this.db.query(`SELECT * FROM cases WHERE id = ?`).get(caseId) as CaseRow;
+    const waiting = this.findDeliverableReply(caseId);
+    if (waiting) {
+      const answer = describeReplyAnswer(this.db, row, this.replyRowOf(waiting.id), this.replyOptionSetSeq(waiting.id));
+      throw new ChatCloseRefusedError(
+        `The human already answered this ask in Waggle: ${answer}. Call waggle_check with case_id ${caseId} and apply that answer. ` +
+          `Do not send decided_in_chat. If the human then decides differently in the chat, send decided_in_chat again.`,
+      );
+    }
+    if (row.status === "resolved" && (row.closed_reason ?? null) === null) {
+      throw new ChatCloseRefusedError(
+        "This case is already closed (dismissed, withdrawn or decided for the human), so decided_in_chat has no effect. Nothing more to do.",
+      );
+    }
+    const now = new Date().toISOString();
+    const events: Event[] = [];
+    this.db.transaction(() => {
+      this.db
+        .query(
+          `UPDATE cases SET status = 'resolved', closed_reason = 'decided_in_chat', chat_said = ?, chat_next = ?,
+             chat_closed_at = ?, overtaken_by_case_id = NULL, done_at = NULL, updated_at = ? WHERE id = ?`,
+        )
+        .run(decided.said, decided.next ?? null, now, now, caseId);
+      events.push(this.appendEvent("case.updated", { case_id: caseId }));
+    })();
+    for (const event of events) this.bus?.emit(event);
+    return { ...this.caseById(caseId)!, words_warning: null };
+  }
+
+  // The close of a case that has no reply to wait for (decided in chat, or overtaken), or null.
+  closedWithoutReply(caseId: string): { reason: "decided_in_chat" | "overtaken"; said: string | null } | null {
+    const row = this.db.query(`SELECT closed_reason, chat_said FROM cases WHERE id = ?`).get(caseId) as
+      | { closed_reason: ClosedReason | null; chat_said: string | null }
+      | undefined;
+    return row?.closed_reason ? { reason: row.closed_reason, said: row.chat_said } : null;
+  }
+
+  private replyRowOf(replyId: string): ReplyRow {
+    return this.db.query(`SELECT * FROM replies WHERE id = ?`).get(replyId) as ReplyRow;
+  }
+
+  // case.reopen_chat_decision: "That is not what I said". The case goes back to needs_you, chat_said stays as history
+  // (closed_reason clears, chat_reopened_at is set), and the human's note waits as a queued reply, so the next
+  // waggle_check returns it. A case already reopened is returned as it is. Null for an unknown case.
+  reopenChatDecision(caseId: string, note?: string): Case | null {
+    const row = this.db.query(`SELECT closed_reason, chat_reopened_at, chat_said FROM cases WHERE id = ?`).get(caseId) as
+      | { closed_reason: string | null; chat_reopened_at: string | null; chat_said: string | null }
+      | undefined;
+    if (!row) return null;
+    if (row.closed_reason !== "decided_in_chat") {
+      if (row.chat_reopened_at !== null && row.chat_said !== null) return this.caseById(caseId);
+      throw new CaseNotChatDecidedError();
+    }
+    const now = new Date().toISOString();
+    const text = `That is not what I said in the chat.${note !== undefined && note !== "" ? ` ${note}` : ""}`;
+    const events: Event[] = [];
+    this.db.transaction(() => {
+      const inserted = this.insertQueuedReplyInTx(caseId, {
+        idempotency_key: `reopen_${newId("k")}`,
+        message: text,
+        intent: "discuss",
+        comments: [],
+        captures: [],
+      });
+      events.push(...inserted.events);
+      this.db
+        .query(`UPDATE cases SET status = 'needs_you', closed_reason = NULL, chat_reopened_at = ?, updated_at = ? WHERE id = ?`)
+        .run(now, now, caseId);
+      events.push(this.appendEvent("case.updated", { case_id: caseId }));
+    })();
+    for (const event of events) this.bus?.emit(event);
+    return this.caseById(caseId);
   }
 
   // The sources of the newest round of a case, or an empty list.
@@ -3647,6 +3754,23 @@ export class QuestionUnansweredError extends Error {
   }
 }
 
+// waggle_update decided_in_chat on a case that cannot close this way: a reply from the human is waiting, or the
+// case is already closed. The message tells the agent what to do.
+export class ChatCloseRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ChatCloseRefusedError";
+  }
+}
+
+// case.reopen_chat_decision on a case that was not closed as decided in chat.
+export class CaseNotChatDecidedError extends Error {
+  constructor() {
+    super("This case was not closed as decided in chat, so there is nothing to reopen.");
+    this.name = "CaseNotChatDecidedError";
+  }
+}
+
 // An answer that only points to the chat or the terminal (WAG-431).
 export class AnswerIsAPointerError extends Error {
   constructor() {
@@ -3874,6 +3998,12 @@ interface CaseRow {
   follows_case_id: string | null;
   replaces_case_id: string | null;
   withdrawn_at: string | null;
+  closed_reason?: ClosedReason | null;
+  chat_said?: string | null;
+  chat_next?: string | null;
+  chat_closed_at?: string | null;
+  chat_reopened_at?: string | null;
+  overtaken_by_case_id?: string | null;
   done_at: string | null;
   last_check_at: string | null;
   session_can_nudge: number | null;
@@ -4386,6 +4516,12 @@ function rowToCase(row: CaseRow): Case {
     follows_case_id: row.follows_case_id,
     replaces_case_id: row.replaces_case_id,
     withdrawn_at: row.withdrawn_at,
+    closed_reason: row.closed_reason ?? null,
+    chat_said: row.chat_said ?? null,
+    chat_next: row.chat_next ?? null,
+    chat_closed_at: row.chat_closed_at ?? null,
+    chat_reopened_at: row.chat_reopened_at ?? null,
+    overtaken_by_case_id: row.overtaken_by_case_id ?? null,
     done_at: row.done_at,
     working_note: row.working_note ?? null,
     last_check_at: row.last_check_at,

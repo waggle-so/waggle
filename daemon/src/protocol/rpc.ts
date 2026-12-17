@@ -190,6 +190,14 @@ export type QuestionsListParams = z.infer<typeof QuestionsListParams>;
 export const CaseChangeMindParams = z.object({ case_id: z.string().min(1) });
 export type CaseChangeMindParams = z.infer<typeof CaseChangeMindParams>;
 
+// case.reopen_chat_decision: "That is not what I said" on a case closed as decided_in_chat. The case returns to
+// needs_you, chat_said stays as history, and the next waggle_check returns the human's note to the agent.
+export const CaseReopenChatDecisionParams = z.object({
+  case_id: z.string().min(1),
+  note: z.string().trim().max(2000).optional(),
+});
+export type CaseReopenChatDecisionParams = z.infer<typeof CaseReopenChatDecisionParams>;
+
 // case.restore (HAIL-32): the Undo half of case.dismiss. Clears dismissed_at
 // and puts the case back in the status it held right before the dismiss.
 export const CaseRestoreParams = z.object({ case_id: z.string().min(1) });
