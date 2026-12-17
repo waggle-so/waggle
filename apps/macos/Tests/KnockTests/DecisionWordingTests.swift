@@ -13,6 +13,8 @@ struct DecisionWordingTests {
         "\"_tag\": \"Request\"",
         // WAG-314: the agent instructions name the tool's unit, waggle_ask, for agents.
         "Send one ask with items",
+        // WAG-432: the approved Overtaken card copy (Pencil board n693) says "this ask".
+        "so this ask no longer needs you",
     ]
 
     private static var sourcesRoot: URL {
