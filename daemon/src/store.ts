@@ -479,9 +479,10 @@ export class Store {
         staged.forEach((artifact, i) => {
           events.push(this.insertRevisionRow(id, artifact, i + 1, ask.artifacts[i]?.name).event);
         });
-        // The backstop: a new ask (not `replaces`, not an auto-decided one) from this session closes every older
+        // The backstop: a new ask from a session (case.create passes one; a direct seed does not), not `replaces`, not an
+        // auto-decided one, closes every older
         // open case of the same task that has no reply at all. Same write as the create. No alert.
-        if (input.replaces === undefined && auto === null) {
+        if (session !== undefined && input.replaces === undefined && auto === null) {
           const older = this.db
             .query(
               `SELECT c.id FROM cases c
@@ -594,12 +595,6 @@ export class Store {
       follows_case_id: input.follows ?? null,
       replaces_case_id: input.replaces ?? null,
       withdrawn_at: null,
-      closed_reason: null,
-      chat_said: null,
-      chat_next: null,
-      chat_closed_at: null,
-      chat_reopened_at: null,
-      overtaken_by_case_id: null,
       done_at: null,
       working_note: null,
       last_check_at: null,
@@ -4516,12 +4511,13 @@ function rowToCase(row: CaseRow): Case {
     follows_case_id: row.follows_case_id,
     replaces_case_id: row.replaces_case_id,
     withdrawn_at: row.withdrawn_at,
-    closed_reason: row.closed_reason ?? null,
-    chat_said: row.chat_said ?? null,
-    chat_next: row.chat_next ?? null,
-    chat_closed_at: row.chat_closed_at ?? null,
-    chat_reopened_at: row.chat_reopened_at ?? null,
-    overtaken_by_case_id: row.overtaken_by_case_id ?? null,
+    // Present only when set, so a case that never closed this way serves the same JSON as before.
+    ...(row.closed_reason ? { closed_reason: row.closed_reason } : {}),
+    ...(row.chat_said != null ? { chat_said: row.chat_said } : {}),
+    ...(row.chat_next != null ? { chat_next: row.chat_next } : {}),
+    ...(row.chat_closed_at != null ? { chat_closed_at: row.chat_closed_at } : {}),
+    ...(row.chat_reopened_at != null ? { chat_reopened_at: row.chat_reopened_at } : {}),
+    ...(row.overtaken_by_case_id != null ? { overtaken_by_case_id: row.overtaken_by_case_id } : {}),
     done_at: row.done_at,
     working_note: row.working_note ?? null,
     last_check_at: row.last_check_at,

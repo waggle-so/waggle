@@ -132,7 +132,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     expect(res.error).toBeDefined();
     expect(JSON.stringify(res.error)).toContain("already answered this ask in Waggle");
     expect(JSON.stringify(res.error)).toContain("Ship it");
-    expect(store.caseById(id)!.closed_reason).toBeNull();
+    expect(store.caseById(id)!.closed_reason ?? null).toBeNull();
     expect(store.caseById(id)!.status).toBe("waiting_on_agent");
   });
 
@@ -185,7 +185,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     expect(res.error).toBeUndefined();
     const reopened = store.caseById(id)!;
     expect(reopened.status).toBe("needs_you");
-    expect(reopened.closed_reason).toBeNull();
+    expect(reopened.closed_reason ?? null).toBeNull();
     expect(reopened.chat_said).toBe("Use SQS.");
     expect(reopened.chat_reopened_at).not.toBeNull();
     expect(store.listCases("needs_you").map((x) => x.id)).toContain(id);
@@ -217,7 +217,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     const a = await create(c, "Answered ask");
     answer(a, "k-over-2");
     await create(c, "Next ask");
-    expect(store.caseById(a)!.closed_reason).toBeNull();
+    expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
     expect(store.caseById(a)!.status).toBe("waiting_on_agent");
   });
 
@@ -229,7 +229,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     store.updateCase(a, { case_id: a, message: "One more thing." });
     expect(store.caseById(a)!.status).toBe("needs_you");
     await create(c, "Next ask");
-    expect(store.caseById(a)!.closed_reason).toBeNull();
+    expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
   });
 
   test("backstop never closes a case of another session", async () => {
@@ -237,7 +237,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     const c2 = await session("s-over-3b");
     const a = await create(c1, "Session one ask");
     await create(c2, "Session two ask");
-    expect(store.caseById(a)!.closed_reason).toBeNull();
+    expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
     expect(store.caseById(a)!.status).toBe("needs_you");
   });
 
@@ -247,7 +247,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     const sessionTask = store.caseById(own)!.task_id;
     const topicTask = store.createTask({ name: "topic", project: store.caseById(own)!.project });
     store.createCase(topicTask.id, ask("Topic ask"));
-    expect(store.caseById(own)!.closed_reason).toBeNull();
+    expect(store.caseById(own)!.closed_reason ?? null).toBeNull();
     expect(sessionTask).not.toBe(topicTask.id);
   });
 
@@ -260,7 +260,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     const e = await create(c, "Replacement", { replaces: d });
     const old = store.caseById(d)!;
     expect(old.withdrawn_at).not.toBeNull();
-    expect(old.closed_reason).toBeNull();
+    expect(old.closed_reason ?? null).toBeNull();
     expect(old.status).toBe("resolved");
     expect(store.caseById(e)!.status).toBe("needs_you");
     expect(other).toBeDefined();
@@ -271,7 +271,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     const a = await create(c, "Followed ask");
     answer(a, "k-over-6");
     await create(c, "Follow up", { follows: a });
-    expect(store.caseById(a)!.closed_reason).toBeNull();
+    expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
   });
 
   test("a case dismissed, done or already closed in chat is left alone", async () => {
@@ -282,7 +282,7 @@ describe("decided_in_chat and the overtaken backstop", () => {
     store.dismissCase(d);
     await create(c, "New one");
     expect(store.caseById(a)!.closed_reason).toBe("decided_in_chat");
-    expect(store.caseById(d)!.closed_reason).toBeNull();
+    expect(store.caseById(d)!.closed_reason ?? null).toBeNull();
   });
 });
 

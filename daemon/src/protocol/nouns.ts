@@ -749,7 +749,7 @@ export const Case = z.object({
   // replaced.
   withdrawn_at: z.string().nullable(),
   // Why the case closed with no reply: "decided_in_chat" (the agent reported the human's chat decision) or
-  // "overtaken" (a newer ask from the same session took its place). Null otherwise, and again after
+  // "overtaken" (a newer ask from the same session took its place). Absent (null) otherwise, and again after
   // case.reopen_chat_decision. Additive: old apps ignore it.
   closed_reason: ClosedReason.nullable().optional(),
   // The human's words from the chat, as the agent quoted them. Kept after a reopen, as history.

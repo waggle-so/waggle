@@ -1441,7 +1441,7 @@ while a Waggle ask is open. Waggle follows in two ways. Both close the case with
 Needs you. Neither raises an alert: the daemon writes only `case.updated`, never `case.created`, so no
 notification, Telegram message or Slack message goes out.
 
-**New case fields.** All are nullable and additive. An old app ignores them.
+**New case fields.** All are additive and present on the wire only when set (absent means `null`), so a case that never closed this way serves the same JSON as before. An old app ignores them.
 
 | Field | Meaning |
 |---|---|
@@ -1471,7 +1471,7 @@ shape, send `""`. The legacy `knock_update` alias shares the schema and takes th
 - A `waggle_check` on a closed case, and a live wait, settles at once with a normal reply shape:
   "This case is closed as decided in chat: \"...\". No answer will come from Waggle."
 
-**Close 2: overtaken (the backstop).** `case.create` (an ask, not `replaces`, not decided by a rule) closes every
+**Close 2: overtaken (the backstop).** `case.create` from a session (an ask, not `replaces`, not decided by a rule; a case seeded straight into the store has no session and runs no backstop) closes every
 older case that has all of these: the same task (so the same session, as a session owns its own task and its topic
 tasks), `status = needs_you`, no reply of any state, not done, dismissed, withdrawn or already closed. The close
 is in the same write as the create. It sets `closed_reason = overtaken` and `overtaken_by_case_id` to the new case.
@@ -2099,7 +2099,7 @@ no extra call:
   `dismissed_at` is set by `case.dismiss`; `null` for a case that was never replaced. A withdrawn
   case disappears from the queue the same way a dismissed one does. There is no restore.
 - `closed_reason`, `chat_said`, `chat_next`, `chat_closed_at`, `chat_reopened_at` and `overtaken_by_case_id`
-  (all nullable and additive) describe a case that closed with no reply from the human. See "Chat decides,
+  (all additive, sent only when set) describe a case that closed with no reply from the human. See "Chat decides,
   Waggle follows" below. A case withdrawn by `replaces` has `withdrawn_at` and no `closed_reason`.
 
 Session methods (shim only), settled in KNOCK-01:
