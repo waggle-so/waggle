@@ -479,28 +479,6 @@ export class Store {
         staged.forEach((artifact, i) => {
           events.push(this.insertRevisionRow(id, artifact, i + 1, ask.artifacts[i]?.name).event);
         });
-        // The backstop: a new ask from a session (case.create passes one; a direct seed does not), not `replaces`, not an
-        // auto-decided one, closes every older
-        // open case of the same task that has no reply at all. Same write as the create. No alert.
-        if (session !== undefined && input.replaces === undefined && auto === null) {
-          const older = this.db
-            .query(
-              `SELECT c.id FROM cases c
-               WHERE c.task_id = ? AND c.id <> ? AND c.status = 'needs_you'
-                 AND c.done_at IS NULL AND c.dismissed_at IS NULL AND c.withdrawn_at IS NULL AND c.auto_at IS NULL
-                 AND c.closed_reason IS NULL AND c.created_at <= ?
-                 AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.case_id = c.id)`,
-            )
-            .all(taskId, id, now) as { id: string }[];
-          for (const old of older) {
-            this.db
-              .query(
-                `UPDATE cases SET status = 'resolved', closed_reason = 'overtaken', overtaken_by_case_id = ?, updated_at = ? WHERE id = ?`,
-              )
-              .run(id, now, old.id);
-            events.push(this.appendEvent("case.updated", { case_id: old.id }));
-          }
-        }
         if (input.replaces !== undefined && replacedCaseRow !== null) {
           const queuedReply = this.db
             .query(`SELECT * FROM replies WHERE case_id = ? AND state = 'queued' ORDER BY created_at LIMIT 1`)
@@ -1351,6 +1329,54 @@ export class Store {
       .run(new Date().toISOString(), id);
   }
 
+  // The safety net (docs/decisions/2026-12-17-overtaken-only-when-left.md). The session called waggle_check on the
+  // newer ask `newCaseId`. An older ask of the same task closes as overtaken when it is open with no reply and the
+  // session made no check on it after the newer ask was created (`isHeld` says a wait on it is open now, which counts
+  // as a check). The caller skips a session that Waggle can wake. No alert. Returns the closed case ids.
+  overtakeForgotten(newCaseId: string, isHeld: (caseId: string) => boolean): string[] {
+    const n = this.db
+      .query(
+        `SELECT task_id, created_at, replaces_case_id, status, done_at, dismissed_at, withdrawn_at, auto_at, closed_reason
+         FROM cases WHERE id = ?`,
+      )
+      .get(newCaseId) as
+      | {
+          task_id: string;
+          created_at: string;
+          replaces_case_id: string | null;
+          status: string;
+          done_at: string | null;
+          dismissed_at: string | null;
+          withdrawn_at: string | null;
+          auto_at: string | null;
+          closed_reason: string | null;
+        }
+      | undefined;
+    if (!n || n.replaces_case_id !== null || n.status !== "needs_you") return [];
+    if (n.done_at || n.dismissed_at || n.withdrawn_at || n.auto_at || n.closed_reason) return [];
+    const older = this.db
+      .query(
+        `SELECT c.id FROM cases c
+         WHERE c.task_id = ? AND c.id <> ? AND c.status = 'needs_you'
+           AND c.done_at IS NULL AND c.dismissed_at IS NULL AND c.withdrawn_at IS NULL AND c.auto_at IS NULL
+           AND c.closed_reason IS NULL AND c.rowid < (SELECT rowid FROM cases WHERE id = ?)
+           AND (c.last_check_at IS NULL OR c.last_check_at < ?)
+           AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.case_id = c.id)`,
+      )
+      .all(n.task_id, newCaseId, newCaseId, n.created_at) as { id: string }[];
+    const closed: string[] = [];
+    const now = new Date().toISOString();
+    for (const old of older) {
+      if (isHeld(old.id)) continue;
+      this.db
+        .query(`UPDATE cases SET status = 'resolved', closed_reason = 'overtaken', overtaken_by_case_id = ?, updated_at = ? WHERE id = ?`)
+        .run(newCaseId, now, old.id);
+      this.recordEvent("case.updated", { case_id: old.id });
+      closed.push(old.id);
+    }
+    return closed;
+  }
+
   // HAIL-170: the owning session called waggle_check (case.wait) for this case just now. Returns the
   // seconds the case has waited since it was created, for the pending text. When the owning
   // session cannot be nudged, the app learns of the check through a case.updated event.
@@ -1678,7 +1704,7 @@ export class Store {
     const latestSources = this.latestSources(caseId);
     const known = new Set(cited);
     if (rawInput.items === undefined && rawInput.options === undefined) for (const s of latestSources) known.add(s.id);
-    const input = mapMarkedText(rawInput, (text) => dropUnknownMarkers(text, known, markers));
+    const input = { ...mapMarkedText(rawInput, (text) => dropUnknownMarkers(text, known, markers)), message: rawInput.message ?? "" };
     // Three blocks (WAG-313): a Round carries any of an answer, a revised artifact, new items, a stage
     // label and done. A stage label is allowed on any case: it starts the track or relabels the round.
     const round = normalizeUpdate(input);

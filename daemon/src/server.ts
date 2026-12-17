@@ -1536,6 +1536,11 @@ export function startRpcServer(opts: {
           // WAG-394: a team comment the agent has not seen ends the wait at once, with a pending result that
           // carries the comments. The agent reads them and checks again.
           const news = () => opts.relay?.hasNewComments(case_id) === true;
+          // The safety net: a session Waggle cannot wake checks this ask, so an older ask it forgot is overtaken.
+          // A session Waggle can wake relies on decided_in_chat (docs/decisions/2026-12-17-overtaken-only-when-left.md).
+          const self = store.nudgeTarget(case_id)?.session;
+          const wakeable = !!self && (self.can_nudge || (self.state === "live" && mods.attached(self.id)));
+          if (!wakeable) store.overtakeForgotten(case_id, (id) => heldWaits.has(id));
           return waitForReply(store, bus, ctx, case_id, wait_ms, markDeliveryStarted, news).then((result) => {
             // WAG-387: the team's comments on a shared case ride along. They are not a reply.
             const shared = opts.relay?.commentsForAgent(case_id) ?? [];

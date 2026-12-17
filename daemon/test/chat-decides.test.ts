@@ -198,79 +198,129 @@ describe("decided_in_chat and the overtaken backstop", () => {
     expect((await app.request("case.reopen_chat_decision", { case_id: "nope" })).error).toBeDefined();
   });
 
-  test("backstop: a new ask closes an older open ask with no reply, in the same write, with no alert", async () => {
+  // A check is a waggle_check: case.wait. A short wait keeps the test fast.
+  const check = (client: RpcClient, id: string) => client.request("case.wait", { case_id: id, wait_ms: 100 });
+
+  test("safety net: a check on the newer ask closes an older ask the session forgot, with no alert", async () => {
     const c = await session("s-over-1");
     const a = await create(c, "Old ask");
-    const before = events.length;
     const b = await create(c, "New ask");
+    // Nothing happens at create.
+    expect(store.caseById(a)!.status).toBe("needs_you");
+    const before = events.length;
+    await check(c, b);
     const old = store.caseById(a)!;
     expect(old.status).toBe("resolved");
     expect(old.closed_reason).toBe("overtaken");
     expect(old.overtaken_by_case_id).toBe(b);
     expect(store.caseById(b)!.status).toBe("needs_you");
-    const created = events.slice(before).filter((e) => e.type === "case.created");
-    expect(created.map((e) => e.case_id)).toEqual([b]);
+    expect(events.slice(before).filter((e) => e.type === "case.created")).toEqual([]);
   });
 
-  test("backstop never closes a case with a queued reply", async () => {
+  test("safety net: two asks sent together, then a check on each, both stay open", async () => {
+    const c = await session("s-over-1b");
+    const a = await create(c, "Ask one");
+    const b = await create(c, "Ask two");
+    await check(c, a);
+    await check(c, b);
+    expect(store.caseById(a)!.status).toBe("needs_you");
+    expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
+    expect(store.caseById(b)!.status).toBe("needs_you");
+  });
+
+  test("safety net: a check on the older ask before the newer one existed does not count", async () => {
+    const c = await session("s-over-1c");
+    const a = await create(c, "Early ask");
+    await check(c, a);
+    const b = await create(c, "Late ask");
+    await check(c, b);
+    expect(store.caseById(a)!.closed_reason).toBe("overtaken");
+  });
+
+  test("safety net: a wait still open on the older ask counts as a check", async () => {
+    const c = await session("s-over-1d");
+    const a = await create(c, "Held ask");
+    // Written raw: the test client reads one reply at a time, so it cannot hold a request open and send others.
+    (c as unknown as { socket: { write(s: string): void } }).socket.write(
+      JSON.stringify({ jsonrpc: "2.0", id: 9001, method: "case.wait", params: { case_id: a, wait_ms: 3000 } }) + "\n",
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    const b = await create(c, "Next ask");
+    await check(c, b);
+    expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
+  });
+
+  test("safety net: a session that Waggle can wake never runs it", async () => {
+    const c = await rpcConnect(join(home, "knock.sock"));
+    clients.push(c);
+    await c.request("session.hello", { session_id: "s-over-wake", cwd: join(home, "s-over-wake"), parent_pid: 4242, can_nudge: true });
+    const a = await create(c, "Wake ask one");
+    const b = await create(c, "Wake ask two");
+    await check(c, b);
+    expect(store.caseById(a)!.status).toBe("needs_you");
+    expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
+  });
+
+  test("safety net never closes a case with a queued reply", async () => {
     const c = await session("s-over-2");
     const a = await create(c, "Answered ask");
     answer(a, "k-over-2");
-    await create(c, "Next ask");
+    const b = await create(c, "Next ask");
+    await check(c, b);
     expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
     expect(store.caseById(a)!.status).toBe("waiting_on_agent");
   });
 
-  test("backstop never closes a case with a delivered reply", async () => {
+  test("safety net never closes a case with a delivered reply", async () => {
     const c = await session("s-over-2b");
     const a = await create(c, "Answered ask");
     const reply = answer(a, "k-over-2b");
     store.markReplyDelivered(reply.id);
     store.updateCase(a, { case_id: a, message: "One more thing." });
     expect(store.caseById(a)!.status).toBe("needs_you");
-    await create(c, "Next ask");
+    const b = await create(c, "Next ask");
+    await check(c, b);
     expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
   });
 
-  test("backstop never closes a case of another session", async () => {
+  test("safety net never closes a case of another session", async () => {
     const c1 = await session("s-over-3a");
     const c2 = await session("s-over-3b");
     const a = await create(c1, "Session one ask");
-    await create(c2, "Session two ask");
+    const b = await create(c2, "Session two ask");
+    await check(c2, b);
     expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
     expect(store.caseById(a)!.status).toBe("needs_you");
   });
 
-  test("backstop never closes a case of another task of the same session", async () => {
+  test("safety net never closes a case of another task of the same session", async () => {
     const c = await session("s-over-4");
     const own = await create(c, "Own task ask");
-    const sessionTask = store.caseById(own)!.task_id;
     const topicTask = store.createTask({ name: "topic", project: store.caseById(own)!.project });
-    store.createCase(topicTask.id, ask("Topic ask"));
+    const topic = store.createCase(topicTask.id, ask("Topic ask"));
+    store.overtakeForgotten(topic.id, () => false);
     expect(store.caseById(own)!.closed_reason ?? null).toBeNull();
-    expect(sessionTask).not.toBe(topicTask.id);
+    expect(store.caseById(own)!.task_id).not.toBe(topicTask.id);
   });
 
   test("replaces keeps the withdraw behaviour and the case is never overtaken too", async () => {
     const c = await session("s-over-5");
-    const a = await create(c, "Replaced ask");
-    const other = await create(c, "Other ask");
-    expect(store.caseById(a)!.closed_reason).toBe("overtaken");
     const d = await create(c, "Third ask");
     const e = await create(c, "Replacement", { replaces: d });
+    await check(c, e);
     const old = store.caseById(d)!;
     expect(old.withdrawn_at).not.toBeNull();
     expect(old.closed_reason ?? null).toBeNull();
     expect(old.status).toBe("resolved");
     expect(store.caseById(e)!.status).toBe("needs_you");
-    expect(other).toBeDefined();
   });
 
   test("a follows ask does not overtake the answered case it follows", async () => {
     const c = await session("s-over-6");
     const a = await create(c, "Followed ask");
     answer(a, "k-over-6");
-    await create(c, "Follow up", { follows: a });
+    const b = await create(c, "Follow up", { follows: a });
+    await check(c, b);
     expect(store.caseById(a)!.closed_reason ?? null).toBeNull();
   });
 
@@ -280,9 +330,16 @@ describe("decided_in_chat and the overtaken backstop", () => {
     await c.request("case.update", { case_id: a, message: "", decided_in_chat: { said: "Skip it." } });
     const d = await create(c, "Dismissed");
     store.dismissCase(d);
-    await create(c, "New one");
+    const n = await create(c, "New one");
+    await check(c, n);
     expect(store.caseById(a)!.closed_reason).toBe("decided_in_chat");
     expect(store.caseById(d)!.closed_reason ?? null).toBeNull();
+  });
+
+  test("message is optional with decided_in_chat and required without it", () => {
+    expect(KnockUpdateInput.safeParse({ case_id: "c1", decided_in_chat: { said: "Use b." } }).success).toBe(true);
+    expect(KnockUpdateInput.safeParse({ case_id: "c1" }).success).toBe(false);
+    expect(KnockUpdateInput.safeParse({ case_id: "c1", message: "Hello" }).success).toBe(true);
   });
 });
 

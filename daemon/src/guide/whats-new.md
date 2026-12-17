@@ -172,4 +172,4 @@ Waggle closes the case as Decided in chat and keeps the old options. Do not send
 
 The call fails when the human already answered in Waggle. The error quotes the answer. Call waggle_check and apply it.
 
-A new waggle_ask from the same session also closes an older ask that has no reply. Waggle shows it as Overtaken. Do not rely on this. An ask sent with `replaces` is withdrawn as before.
+Waggle may close an older ask as Overtaken. It does this when you call waggle_check on a newer ask and did not check the older ask after it. It does not do this for a session that Waggle can wake (Claude Code). Two asks sent together stay open. Do not rely on this. An ask sent with `replaces` is withdrawn as before.

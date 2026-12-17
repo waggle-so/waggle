@@ -25,21 +25,22 @@ waggle_check with the case_id until the reply arrives, and do not end your turn 
 
 Sometimes the human decides in the chat while your ask is open. The options in Waggle then mean nothing.
 Tell Waggle. Call waggle_update with decided_in_chat. Quote the human's words in `said`. Say what you do now in `next`.
-Send `message` empty. Do not send items, options, working or done with it.
+Leave out `message`. Do not send items, options, working or done with it.
 
 WRONG
     The human writes "Use Postgres" in the chat. You go on, and the ask stays open in Waggle.
     You send decided_in_chat: { said: "The human chose the database." }
 right
-    waggle_update({ case_id, message: "", decided_in_chat: { said: "Use Postgres. We need JSON.", next: "I set up Postgres now." } })
+    waggle_update({ case_id, decided_in_chat: { said: "Use Postgres. We need JSON.", next: "I set up Postgres now." } })
 
 Waggle closes the case as Decided in chat. Do not call waggle_check for it after that.
 If the human already answered in Waggle, the call fails and quotes that answer. Call waggle_check and apply it.
 The human may say "That is not what I said". The case then returns to them and your next waggle_check returns their note.
 Send a new round with waggle_update.
 
-If you forget, a new waggle_ask from the same session closes the older ask that has no reply. Waggle shows it as Overtaken.
-Do not rely on that. Send decided_in_chat.
+If you forget, Waggle may close the older ask as Overtaken. It does this when you call waggle_check on a newer ask and you did not check the older ask after it.
+It does not do this when Waggle can wake your session (Claude Code). Do not rely on it. Send decided_in_chat.
+Two asks sent together stay open.
 
 ## Comments
 

@@ -267,7 +267,7 @@ export function normalizeUpdate(input: KnockUpdateInput): NormalizedRound {
   }
   return compact({
     case_id: input.case_id,
-    message: input.message,
+    message: input.message ?? "",
     artifact: input.artifact,
     stage: input.stage,
     items,

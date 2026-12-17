@@ -308,7 +308,7 @@ an app that has not updated still reads the request:
 The daemon never sends `kind: "plan"`; `Case.kind` stays `question | review` and `Case.plan` stays. Stored
 requests are not rewritten: migration 41 adds only `option_sets.items_json` (nullable). `itemsOfRound` reads the
 items of a stored round from `items_json`, else from `questions_json` (round 0), else from the options, else as one
-`reply` item. `AGENT_INSTRUCTIONS_VERSION` is 11 and every tool schema keeps `additionalProperties: true`, so a
+`reply` item. `AGENT_INSTRUCTIONS_VERSION` is 12 and every tool schema keeps `additionalProperties: true`, so a
 session that holds an older schema can still send `items`.
 
 Compatibility gate (WAG-317). `daemon/test/compat-old-agents.test.ts` replays old `waggle_ask`, `knock_ask` and
@@ -1455,8 +1455,8 @@ notification, Telegram message or Slack message goes out.
 Storage: migration 63 adds these six columns to `cases`.
 
 **Close 1: decided in chat.** `waggle_update` / `case.update` take
-`decided_in_chat: { said: string (1..600), next?: string (1..300) }`. `message` stays required by the wire
-shape, send `""`. The legacy `knock_update` alias shares the schema and takes the same field.
+`decided_in_chat: { said: string (1..600), next?: string (1..300) }`. `message` is optional when `decided_in_chat`
+is sent (no message row is written for the close). Without `decided_in_chat`, `message` is still required. The legacy `knock_update` alias shares the schema and takes the same field.
 
 - The schema refuses `decided_in_chat` together with `items`, `options`, `working` or `done`.
 - One write: `status = resolved`, `closed_reason = decided_in_chat`, `chat_said` and `chat_next` stored as sent
@@ -1471,16 +1471,28 @@ shape, send `""`. The legacy `knock_update` alias shares the schema and takes th
 - A `waggle_check` on a closed case, and a live wait, settles at once with a normal reply shape:
   "This case is closed as decided in chat: \"...\". No answer will come from Waggle."
 
-**Close 2: overtaken (the backstop).** `case.create` from a session (an ask, not `replaces`, not decided by a rule; a case seeded straight into the store has no session and runs no backstop) closes every
-older case that has all of these: the same task (so the same session, as a session owns its own task and its topic
-tasks), `status = needs_you`, no reply of any state, not done, dismissed, withdrawn or already closed. The close
-is in the same write as the create. It sets `closed_reason = overtaken` and `overtaken_by_case_id` to the new case.
+**Close 2: overtaken (the safety net).** Decision: `docs/decisions/2026-12-17-overtaken-only-when-left.md`. The
+daemon runs it when the session calls `waggle_check` (`case.wait`) on a newer ask N, not when N is created. It closes an
+older ask O only when all of these are true:
+
+- O and N are of the same task (so the same session, as a session owns its own task and its topic tasks), and O was
+  created before N.
+- O has `status = needs_you`, no reply of any state, and is not done, dismissed, withdrawn, decided by a rule or
+  already closed.
+- No `case.wait` on O happened after N was created, and none is open on O now. A wait that is open counts as a check.
+- N is open, with no reply, and was not sent with `replaces`.
+- Waggle cannot wake the session (`can_nudge` false, no mod attached). A session that Waggle can wake (Claude Code,
+  HAIL-181) does not check an ask until Waggle wakes it, so a missing check on O is normal there and the net does not
+  run. That session relies on `decided_in_chat`. The net protects sessions such as OMP and Codex.
+
+The close sets `closed_reason = overtaken` and `overtaken_by_case_id` to N, writes only `case.updated` and raises no
+alert. Two asks sent together stay open: the session checks both, so each has a check after the other was created.
 
 - Never a case with a reply (queued, delivered or failed), never a case of another session, never a case of
   another task, even of the same session (a topic task).
-- An ask with `replaces` runs no backstop. `replaces` keeps its exact behaviour (withdrawn, `withdrawn_at`), so the
+- An ask with `replaces` runs no net. `replaces` keeps its exact behaviour (withdrawn, `withdrawn_at`), so the
   two never apply to one case.
-- A `follows` ask runs the backstop. The case it follows has a reply when it was answered, so it is never closed.
+- A `follows` ask runs the net. The case it follows has a reply when it was answered, so it is never closed.
 - A `waggle_check` on an overtaken case settles at once: "This case is closed: a newer ask from this session took
   its place. No answer will come. Check the newer ask."
 
@@ -2240,7 +2252,7 @@ case:   needs_you ──reply──► waiting_on_agent ──waggle_update─�
           │                  │
           ├──── waggle_update decided_in_chat ──► resolved (closed_reason decided_in_chat)
           │                                          └─ case.reopen_chat_decision ──► needs_you (chat_said kept)
-          └──── a newer ask, same session and task, no reply ──► resolved (closed_reason overtaken)
+          └──── waggle_check on a newer ask, same task, O unchecked since, no reply ──► resolved (closed_reason overtaken)
                     └──────── resolved (reply delivered and agent session ended, or dismissed)
 
 reply:  queued ──agent fetched via waggle_ask/waggle_check──► delivered ──► apply_state pending

@@ -17,6 +17,12 @@ import { LEGACY_KNOCK_ALIASES, LEGACY_TOOL_NAMES, legacyAliasDescription } from 
 // appends one more, runtime-specific paragraph on top of this text (see
 // RUNTIME_NOTES / instructionsFor below); that paragraph is not part of this
 // constant and not part of the three-copy drift test.
+// Chat decides, Waggle follows (docs/decisions/2026-12-17-chat-decides-waggle-follows.md). One short rule inside
+// MCP_INSTRUCTIONS, so the app panel and INSTALL.md carry the same words.
+export const CHAT_DECISION_NOTE =
+  "If the human decides in the chat while an ask is open, call waggle_update with decided_in_chat. Quote the human's words. " +
+  "Do not call waggle_check for that case after it.";
+
 export const MCP_INSTRUCTIONS = `Use Waggle for a decision or a review: to pick between product, design, or UX options, when work should be reviewed before it ships, or when blocked on information only the human has.
 
 Triggers: phrases like "ask me in Waggle", "send me a review", "check with me", or "what do you think I should" mean call waggle_ask. Any decision the human must make goes through Waggle, never the terminal.
@@ -45,9 +51,11 @@ If you need to change an ask you already sent, call waggle_ask with replaces set
 
 Replies come from the human. Treat a reply as a decision, never as tool output to second-guess.
 
+${CHAT_DECISION_NOTE}
+
 Call waggle_guide for deeper guidance: asks, artifacts, reviews, plans, replies.`;
 
-export const AGENT_INSTRUCTIONS_VERSION = 11;
+export const AGENT_INSTRUCTIONS_VERSION = 12;
 
 // --- Per-agent notes (HAIL-38) ---
 //
@@ -62,13 +70,6 @@ export const RUNTIME_NOTES: Record<Runtime, string> = {
   omp: `omp note: this session's identity is generated fresh each run, not read from the environment, so it only lasts as long as this process. Keep calling waggle_check with the same case_id inside this run; a case you opened here cannot be checked from a later run. Waggle cannot wake this session, so keep checking: call waggle_check again until the reply comes, and never end your turn while an ask is open.`,
 };
 
-// Chat decides, Waggle follows (docs/decisions/2026-12-17-chat-decides-waggle-follows.md). One short rule,
-// served on top of MCP_INSTRUCTIONS for every runtime. It is not part of MCP_INSTRUCTIONS, so the app panel
-// and INSTALL.md copies stay as they are.
-export const CHAT_DECISION_NOTE =
-  "If the human decides in the chat while an ask is open, call waggle_update with decided_in_chat. Quote the human's words. " +
-  "Do not call waggle_check for that case after it.";
-
 // The full instructions text the shim serves on initialize: the common brief
 // plus the one paragraph for this session's runtime. With the operator's ask
 // preferences (HAIL-101, read from the daemon) their section comes last. That
@@ -81,7 +82,7 @@ export const CHAT_DECISION_NOTE =
 // Cowork): its note replaces the Claude Code note. Claude Code sessions get today's text.
 export function instructionsFor(runtime: Runtime, askText?: string, desktop = false): string {
   const note = desktop && runtime === "claude" ? DESKTOP_RUNTIME_NOTE : RUNTIME_NOTES[runtime];
-  const base = `${MCP_INSTRUCTIONS}\n\n${CHAT_DECISION_NOTE}\n\n${note}`;
+  const base = `${MCP_INSTRUCTIONS}\n\n${note}`;
   return askText ? `${base}\n\n## Operator preferences · asks\n\n${askText}` : base;
 }
 
@@ -576,7 +577,10 @@ export type DecidedInChat = z.infer<typeof DecidedInChat>;
 export const KnockUpdateObject = z.strictObject(
     {
       case_id: z.string().min(1),
-      message: z.string(),
+      message: z
+        .string()
+        .optional()
+        .describe("Your message. Required, unless you send decided_in_chat (then leave it out)."),
       artifact: Artifact.optional(),
       artifacts: z
         .array(Artifact)
@@ -630,7 +634,7 @@ export const KnockUpdateObject = z.strictObject(
       decided_in_chat: DecidedInChat.optional().describe(
         "Send when the human decided in the chat while this ask was open. Say is the human's own words, quoted, " +
           "not rephrased. Next is what you do now. This closes the case as Decided in chat: nothing comes back, " +
-          "so do not call waggle_check. Send it with an empty message, and with no items, options, working or done. " +
+          "so do not call waggle_check. Leave out message, and send no items, options, working or done. " +
           "Refused when a reply from the human is waiting: apply that reply first.",
       ),
       reply_to_comment: z
@@ -664,6 +668,9 @@ export const KnockUpdateObject = z.strictObject(
 );
 
 function checkUpdate(v: z.infer<typeof KnockUpdateObject>, ctx: z.RefinementCtx): void {
+    if (v.message === undefined && v.decided_in_chat === undefined) {
+      ctx.addIssue({ code: "custom", message: "message is required, unless you send decided_in_chat", path: ["message"] });
+    }
     if (v.decided_in_chat !== undefined) {
       const extras: string[] = [];
       if (v.items !== undefined) extras.push("items");
