@@ -24,11 +24,12 @@ function tmp(): string {
 }
 
 describe("the Waggle rule block", () => {
-  test("is three lines between the markers, in plain words", () => {
+  test("is four lines between the markers, in plain words", () => {
     expect(RULE_LINES).toEqual([
       "Ask the human through Waggle (waggle_ask), not in the terminal, for the requests set in Waggle > Settings > Requests.",
       "Call waggle_settings if you do not know them.",
       "Give options and a recommendation, then wait for the reply.",
+      "If the human decides in the chat while an ask is open, call waggle_update with decided_in_chat. Quote the human's words.",
     ]);
     expect(RULE_BLOCK).toBe(`${RULE_START}\n${RULE_LINES.join("\n")}\n${RULE_END}`);
     expect(RULE_BLOCK).not.toContain("—");

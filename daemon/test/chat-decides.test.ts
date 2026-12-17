@@ -285,3 +285,29 @@ describe("decided_in_chat and the overtaken backstop", () => {
     expect(store.caseById(d)!.closed_reason).toBeNull();
   });
 });
+
+describe("agent copy for decided_in_chat (ASD-STE100)", () => {
+  const rule = "If the human decides in the chat while an ask is open, call waggle_update with decided_in_chat. Quote the human's words.";
+  test("the rule is in the agent rule, the server instructions, the guide and whats-new", async () => {
+    const { RULE_LINES } = await import("../src/agent-rule");
+    const { instructionsFor, CHAT_DECISION_NOTE } = await import("../src/protocol");
+    const { getGuide } = await import("../src/guide");
+    expect(RULE_LINES).toContain(rule);
+    expect(CHAT_DECISION_NOTE.startsWith(rule)).toBe(true);
+    for (const runtime of ["claude", "codex", "omp"] as const) expect(instructionsFor(runtime)).toContain(rule);
+    const text = (topic: string) => getGuide(topic);
+    expect(text("after-the-reply")).toContain("WRONG");
+    expect(text("after-the-reply")).toContain("decided_in_chat");
+    expect(text("writing-an-ask")).toContain("decided_in_chat");
+    expect(text("whats-new")).toContain("Decided in chat (0.2.86)");
+  });
+  test("the new sentences pass the ASD-STE100 check", async () => {
+    const { checkAskWords } = await import("../src/guide/ste100");
+    const { CHAT_DECISION_NOTE } = await import("../src/protocol");
+    const { getGuide } = await import("../src/guide");
+    const whatsNew = getGuide("whats-new");
+    const section = whatsNew.slice(whatsNew.indexOf("## Decided in chat (0.2.86)"));
+    const paragraphs = [CHAT_DECISION_NOTE, rule, ...section.split("\n\n").slice(1)];
+    for (const need of paragraphs) expect(checkAskWords({ need })).toEqual([]);
+  });
+});

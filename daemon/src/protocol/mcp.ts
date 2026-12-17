@@ -62,6 +62,13 @@ export const RUNTIME_NOTES: Record<Runtime, string> = {
   omp: `omp note: this session's identity is generated fresh each run, not read from the environment, so it only lasts as long as this process. Keep calling waggle_check with the same case_id inside this run; a case you opened here cannot be checked from a later run. Waggle cannot wake this session, so keep checking: call waggle_check again until the reply comes, and never end your turn while an ask is open.`,
 };
 
+// Chat decides, Waggle follows (docs/decisions/2026-12-17-chat-decides-waggle-follows.md). One short rule,
+// served on top of MCP_INSTRUCTIONS for every runtime. It is not part of MCP_INSTRUCTIONS, so the app panel
+// and INSTALL.md copies stay as they are.
+export const CHAT_DECISION_NOTE =
+  "If the human decides in the chat while an ask is open, call waggle_update with decided_in_chat. Quote the human's words. " +
+  "Do not call waggle_check for that case after it.";
+
 // The full instructions text the shim serves on initialize: the common brief
 // plus the one paragraph for this session's runtime. With the operator's ask
 // preferences (HAIL-101, read from the daemon) their section comes last. That
@@ -74,7 +81,7 @@ export const RUNTIME_NOTES: Record<Runtime, string> = {
 // Cowork): its note replaces the Claude Code note. Claude Code sessions get today's text.
 export function instructionsFor(runtime: Runtime, askText?: string, desktop = false): string {
   const note = desktop && runtime === "claude" ? DESKTOP_RUNTIME_NOTE : RUNTIME_NOTES[runtime];
-  const base = `${MCP_INSTRUCTIONS}\n\n${note}`;
+  const base = `${MCP_INSTRUCTIONS}\n\n${CHAT_DECISION_NOTE}\n\n${note}`;
   return askText ? `${base}\n\n## Operator preferences · asks\n\n${askText}` : base;
 }
 

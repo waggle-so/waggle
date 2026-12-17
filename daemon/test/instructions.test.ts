@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGENT_INSTRUCTIONS_VERSION, MCP_INSTRUCTIONS, RUNTIME_NOTES, instructionsFor } from "../src/protocol";
+import { AGENT_INSTRUCTIONS_VERSION, CHAT_DECISION_NOTE, MCP_INSTRUCTIONS, RUNTIME_NOTES, instructionsFor } from "../src/protocol";
 
 // HAIL-30: the shim serves these instructions on initialize. The snapshot
 // pins the text; when you edit it, bump AGENT_INSTRUCTIONS_VERSION so `knock
@@ -142,9 +142,9 @@ describe("per-agent notes", () => {
   });
 
   test("instructionsFor appends the matching runtime's note after the common text", () => {
-    expect(instructionsFor("claude")).toBe(`${MCP_INSTRUCTIONS}\n\n${RUNTIME_NOTES.claude}`);
-    expect(instructionsFor("codex")).toBe(`${MCP_INSTRUCTIONS}\n\n${RUNTIME_NOTES.codex}`);
-    expect(instructionsFor("omp")).toBe(`${MCP_INSTRUCTIONS}\n\n${RUNTIME_NOTES.omp}`);
+    expect(instructionsFor("claude")).toBe(`${MCP_INSTRUCTIONS}\n\n${CHAT_DECISION_NOTE}\n\n${RUNTIME_NOTES.claude}`);
+    expect(instructionsFor("codex")).toBe(`${MCP_INSTRUCTIONS}\n\n${CHAT_DECISION_NOTE}\n\n${RUNTIME_NOTES.codex}`);
+    expect(instructionsFor("omp")).toBe(`${MCP_INSTRUCTIONS}\n\n${CHAT_DECISION_NOTE}\n\n${RUNTIME_NOTES.omp}`);
     expect(instructionsFor("claude")).not.toContain(RUNTIME_NOTES.codex);
     expect(instructionsFor("codex")).not.toContain(RUNTIME_NOTES.omp);
     expect(instructionsFor("omp")).not.toContain(RUNTIME_NOTES.claude);
