@@ -71,6 +71,24 @@ struct EmptyResult: Decodable, Sendable {
 
 struct CasesListParams: Encodable, Sendable {
     let status: CaseStatus?
+    /// `true`: only cases that closed with no reply (decided in chat, overtaken). Left out of the JSON when `nil`.
+    var closedReason: Bool? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case status
+        case closedReason = "closed_reason"
+    }
+}
+
+/// case.reopen_chat_decision: "That is not what I said". The note is optional.
+struct CaseReopenChatDecisionParams: Encodable, Sendable {
+    let caseId: String
+    let note: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case caseId = "case_id"
+        case note
+    }
 }
 
 struct CasesGetParams: Encodable, Sendable {

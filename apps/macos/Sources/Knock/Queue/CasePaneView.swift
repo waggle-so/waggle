@@ -661,7 +661,7 @@ struct CasePaneDetailView: View {
     /// holds its buttons (Change answer, Open review, Retry), so the bottom of the column stays empty: no second
     /// banner, no answer box on a done ask.
     private var showsAnswerBox: Bool {
-        !detail.case.isDone && sendFlow.deliveryState.state == .idle && (footerKind == .composer || lockState == .editable)
+        !isClosed && !detail.case.isDone && sendFlow.deliveryState.state == .idle && (footerKind == .composer || lockState == .editable)
     }
 
     @ViewBuilder
@@ -723,7 +723,15 @@ struct CasePaneDetailView: View {
     private var isPageLayout: Bool { pageLayout == .page }
 
     /// The header meta split for the bar (case map `.top`): "arrived 15:24" in the line, "Waiting 7m" as the pill.
-    private var topBarMeta: TopBarMeta { TopBarMeta(detail.headerMetaLabel(now: model.now)) }
+    private var topBarMeta: TopBarMeta {
+        // A closed case says "decided 10:47" or "closed 10:48", and has no "waiting" pill.
+        if detail.case.closedReason != nil { return TopBarMeta(ClosedCaseDisplay.headerMeta(for: detail.case, now: model.now)) }
+        return TopBarMeta(detail.headerMetaLabel(now: model.now))
+    }
+
+    /// Decided in the chat, or overtaken by a newer ask: no reply to give. The pane keeps its top and its artifacts;
+    /// a card takes the place of the options and the answer box.
+    private var isClosed: Bool { detail.case.closedReason != nil }
 
     private var toolbar: some View {
         HStack(spacing: Theme.AskDoc.Chrome.topBarGap) {
@@ -801,7 +809,7 @@ struct CasePaneDetailView: View {
     /// something to do. It replaces the done strip, the agent status strip, the session-closed notice and the
     /// delivery banners; each button calls what the old one did.
     private var statusLine: RequestStatus.Line? {
-        guard let line = unhiddenStatusLine else { return nil }
+        guard !isClosed, let line = unhiddenStatusLine else { return nil }
         if line.canHide, hiddenStatus.isHidden(HiddenStatusStore.key(caseId: detail.case.id, line: line)) { return nil }
         return line
     }
@@ -890,14 +898,16 @@ struct CasePaneDetailView: View {
                 }
                 // The mockup's order: the latest agent message (`.latest`), the follow-up line (`.fu`), the status,
                 // the plan track (`.track`); each keeps its own gap under it.
-                DecisionLatestMessage(
-                    thread: thread, tab: columnTab, decisionHeadsWithLatest: decisionHeadsWithLatest,
-                    onOpen: { selectTab(.conversation) })
-                if let replyCard {
-                    ReplyOnTopCard(reply: replyCard, runtime: thread?.runtimeName ?? "Agent")
-                        .padding(.bottom, 12)
+                if !isClosed {
+                    DecisionLatestMessage(
+                        thread: thread, tab: columnTab, decisionHeadsWithLatest: decisionHeadsWithLatest,
+                        onOpen: { selectTab(.conversation) })
+                    if let replyCard {
+                        ReplyOnTopCard(reply: replyCard, runtime: thread?.runtimeName ?? "Agent")
+                            .padding(.bottom, 12)
+                    }
+                    statusContextLine
                 }
-                statusContextLine
                 scrollSections
             }
             .padding(EdgeInsets(
@@ -922,7 +932,9 @@ struct CasePaneDetailView: View {
             VStack(alignment: .leading, spacing: Theme.AskDoc.Column.needGap) {
                 // A done note heads the page in full size; the old decision folds under it (WAG-333).
                 // A folded earlier round keeps its pick card: its options are not offered again in the column.
-                if let note = DoneNote.message(for: detail.case) {
+                if isClosed {
+                    closedBody
+                } else if let note = DoneNote.message(for: detail.case) {
                     AskTitleView(heading: nil, title: note, width: headerWidth)
                     EarlierDecisionFold(title: PreviousAnswer.foldTitle(detail.case, fallback: "Earlier decision")) {
                         pageDecision(showsPick: true)
@@ -962,7 +974,7 @@ struct CasePaneDetailView: View {
                 }
                 // The options, once, in the column above the answer box (C1, C3): they scroll with the page, so
                 // the pinned bottom holds only the answer box and the send row.
-                if showsOptionsInColumn, !optionsFoldUnderNote { optionsInColumn }
+                if !isClosed, showsOptionsInColumn, !optionsFoldUnderNote { optionsInColumn }
                 // The team's comments are in the Comments tab; one line here opens it (WAG-397, as full size).
                 TeamCountLine(model: sharing) { selectTab(.comments) }
                 // A typed answer with no options shows here, where the options would be.
@@ -971,6 +983,18 @@ struct CasePaneDetailView: View {
                     answerMessageCard(detail.case.latestReplyMessage ?? "")
                 }
             }
+    }
+
+    /// A closed case: the title as an open case has it, then the card and the first options, greyed.
+    @ViewBuilder
+    private var closedBody: some View {
+        AskTitleView(heading: detail.case.roundHeading, title: detail.case.title, width: headerWidth)
+        ClosedCaseSection(
+            item: detail.case,
+            newer: detail.case.overtakenByCaseId.flatMap { model.listedCase(id: $0) },
+            onGotIt: { Task { await model.dismiss(caseId: detail.case.id) } },
+            onSendNote: { note in Task { await model.reopenChatDecision(caseId: detail.case.id, note: note) } },
+            onOpenNewer: { Task { await model.openNewerAsk(of: detail.case) } })
     }
 
     /// `showsPick`: the pick card of a simple decision, for a round folded under a note, whose options the column
@@ -1195,6 +1219,9 @@ struct CasePaneDetailView: View {
     /// full page, which has no column: its bar keeps the options too, capped, as before.
     @ViewBuilder
     private func answerDock(inColumn: Bool) -> some View {
+        if isClosed {
+            EmptyView()
+        } else {
         switch AskBarMode.forCase(detail.case) {
         case .reply:
             EmptyView()
@@ -1219,6 +1246,7 @@ struct CasePaneDetailView: View {
                 composerCard(part: .whole, optionsCap: Self.maxOptionsHeight)
                     .coachMarkAnchor(.options)
             }
+        }
         }
     }
 

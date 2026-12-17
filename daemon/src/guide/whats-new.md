@@ -163,3 +163,13 @@ Send unrelated decisions as separate requests, one waggle_ask each. Use several 
 ## Each decision of a group is its own step
 
 Each item of a request is its own step, also when items share a group. The group gives a shared heading and shared "how it works now" lines on each step. The artifact follows each decision. The reply is the same: one answer for each item.
+
+## Decided in chat (0.2.86)
+
+If the human decides in the chat while an ask is open, call waggle_update with `decided_in_chat`: `{ said, next? }`. Quote the human's words in `said` (up to 600 characters). Say what you do now in `next` (up to 300). Send `message` empty.
+
+Waggle closes the case as Decided in chat and keeps the old options. Do not send items, options, working or done with it.
+
+The call fails when the human already answered in Waggle. The error quotes the answer. Call waggle_check and apply it.
+
+Waggle may close an older ask as Overtaken. It does this when you call waggle_check on a newer ask and did not check the older ask after it. It does not do this for a session that Waggle can wake (Claude Code). Two asks sent together stay open. Do not rely on this. An ask sent with `replaces` is withdrawn as before.

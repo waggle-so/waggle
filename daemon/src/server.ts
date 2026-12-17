@@ -68,6 +68,7 @@ import {
   KnockAskInput,
   CaseCreateParams,
   CaseUpdateParams,
+  CaseReopenChatDecisionParams,
   McpManifestParams,
   McpManifestTool,
   UsageContextParams,
@@ -119,7 +120,7 @@ import { getGuide, guideIndex } from "./guide";
 import { projectGuide } from "./guide/project";
 import { GUIDE_COMMENT_COUNT, GUIDE_DECISION_COUNT } from "./projects";
 import { askAgentText } from "./guide/asks";
-import { AnswerIsAPointerError, ChoiceNotOfferedError, FollowsCaseError, QuestionUnansweredError, ReplacesCaseError, ReplyNotQueuedError, SESSION_RECONNECT_GRACE_S, toReplySummary } from "./store";
+import { AnswerIsAPointerError, ChoiceNotOfferedError, FollowsCaseError, CaseNotChatDecidedError, ChatCloseRefusedError, QuestionUnansweredError, ReplacesCaseError, ReplyNotQueuedError, SESSION_RECONNECT_GRACE_S, toReplySummary } from "./store";
 import { isOlder } from "./version";
 
 // JSON-RPC 2.0 over a unix socket, one object per line
@@ -193,6 +194,8 @@ const ERR_CONNECTOR = -32010;
 // (WAG-431), or the answer only points to the chat or terminal.
 const ERR_QUESTION_UNANSWERED = -32011;
 const ERR_ANSWER_IS_A_POINTER = -32012;
+const ERR_CHAT_CLOSE_REFUSED = -32013;
+const ERR_CASE_NOT_CHAT_DECIDED = -32014;
 
 // How long service.restart waits for a reply that case.wait has returned but
 // the shim has not yet acked, before it stops anyway (KNOCK-21).
@@ -321,7 +324,10 @@ export function startRpcServer(opts: {
         params: CasesListParams,
         handle: (p) =>
           store
-            .listCases((p as { status?: "needs_you" | "waiting_on_agent" | "resolved" }).status)
+            .listCases(
+              (p as { status?: "needs_you" | "waiting_on_agent" | "resolved" }).status,
+              (p as { closed_reason?: true }).closed_reason === true,
+            )
             .map(toCaseListRow),
       },
     ],
@@ -1072,6 +1078,18 @@ export function startRpcServer(opts: {
       },
     ],
     [
+      "case.reopen_chat_decision",
+      {
+        params: CaseReopenChatDecisionParams,
+        handle: (p) => {
+          const { case_id, note } = p as CaseReopenChatDecisionParams;
+          const result = store.reopenChatDecision(case_id, note);
+          if (!result) throw new RpcError(ERR_CASE_NOT_FOUND, "case not found");
+          return result;
+        },
+      },
+    ],
+    [
       "case.restore",
       {
         params: CaseRestoreParams,
@@ -1521,6 +1539,11 @@ export function startRpcServer(opts: {
           // WAG-394: a team comment the agent has not seen ends the wait at once, with a pending result that
           // carries the comments. The agent reads them and checks again.
           const news = () => opts.relay?.hasNewComments(case_id) === true;
+          // The safety net: a session Waggle cannot wake checks this ask, so an older ask it forgot is overtaken.
+          // A session Waggle can wake relies on decided_in_chat (docs/decisions/2026-12-17-overtaken-only-when-left.md).
+          const self = store.nudgeTarget(case_id)?.session;
+          const wakeable = !!self && (self.can_nudge || (self.state === "live" && mods.attached(self.id)));
+          if (!wakeable) store.overtakeForgotten(case_id, (id) => heldWaits.has(id));
           return waitForReply(store, bus, ctx, case_id, wait_ms, markDeliveryStarted, news).then((result) => {
             // WAG-387: the team's comments on a shared case ride along. They are not a reply.
             const shared = opts.relay?.commentsForAgent(case_id) ?? [];
@@ -1790,6 +1813,10 @@ async function handleLine(
       write(socket, errorResponse(id, ERR_REPLACES_CASE_INVALID, err.message));
     } else if (err instanceof QuestionUnansweredError) {
       write(socket, errorResponse(id, ERR_QUESTION_UNANSWERED, err.message, { [ERROR_CODE_DATA_KEY]: "question_unanswered" }));
+    } else if (err instanceof ChatCloseRefusedError) {
+      write(socket, errorResponse(id, ERR_CHAT_CLOSE_REFUSED, err.message, { [ERROR_CODE_DATA_KEY]: "chat_close_refused" }));
+    } else if (err instanceof CaseNotChatDecidedError) {
+      write(socket, errorResponse(id, ERR_CASE_NOT_CHAT_DECIDED, err.message, { [ERROR_CODE_DATA_KEY]: "case_not_chat_decided" }));
     } else if (err instanceof AnswerIsAPointerError) {
       write(socket, errorResponse(id, ERR_ANSWER_IS_A_POINTER, err.message, { [ERROR_CODE_DATA_KEY]: "answer_is_a_pointer" }));
     } else {
@@ -1906,6 +1933,9 @@ function waitForReply(
   }
   // HAIL-152: a case the agent closed with a done update has no answer to wait for.
   if (store.isDone(caseId)) return Promise.resolve(donePayload());
+  // A case closed as decided in chat, or overtaken by a newer ask, has no answer to wait for either.
+  const closedNow = store.closedWithoutReply(caseId);
+  if (closedNow) return Promise.resolve(closedPayload(closedNow));
   // WAG-394: a team comment is waiting for the agent. Answer now, as a pending result with the comments.
   if (news()) return Promise.resolve({ status: "pending", case_id: caseId, waited_s: store.recordCheck(caseId).waited_s });
   return new Promise<CaseWaitReply | PendingResult | undefined>((resolve) => {
@@ -1942,6 +1972,8 @@ function waitForReply(
         settle(dismissalPayload());
       } else if (event.type === "case.updated" && event.case_id === caseId && store.isDone(caseId)) {
         settle(donePayload());
+      } else if (event.type === "case.updated" && event.case_id === caseId && store.closedWithoutReply(caseId)) {
+        settle(closedPayload(store.closedWithoutReply(caseId)!));
       } else if (event.type === "comment.added" && event.case_id === caseId && news()) {
         settle({ status: "pending", case_id: caseId, waited_s: store.recordCheck(caseId).waited_s });
       }
@@ -1980,6 +2012,16 @@ function donePayload(): CaseWaitReply {
     reply_id: `done_${randomUUID()}`,
     content: [{ type: "text", text: "This case is closed as done. No answer will come." }],
   };
+}
+
+// The answer to waggle_check on a case that closed with no reply from the human: decided in chat, or overtaken
+// by a newer ask. Shaped like a real reply so the shim hands it to the agent unchanged.
+function closedPayload(closed: { reason: "decided_in_chat" | "overtaken"; said: string | null }): CaseWaitReply {
+  const text =
+    closed.reason === "decided_in_chat"
+      ? `This case is closed as decided in chat${closed.said ? `: "${closed.said}"` : ""}. No answer will come from Waggle.`
+      : "This case is closed: a newer ask from this session took its place. No answer will come. Check the newer ask.";
+  return { reply_id: `closed_${randomUUID()}`, content: [{ type: "text", text }] };
 }
 
 // A closed shim connection means disconnected; a dead parent means ended.

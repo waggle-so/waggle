@@ -3,6 +3,7 @@ import { Source } from "./sources";
 import {
   ArtifactKind,
   CaseStatus,
+  ClosedReason,
   ReplyApplyState,
   ReplyFormat,
   ReplyIntent,
@@ -747,6 +748,19 @@ export const Case = z.object({
   // there is no restore for a withdrawn case. Null for a case that was never
   // replaced.
   withdrawn_at: z.string().nullable(),
+  // Why the case closed with no reply: "decided_in_chat" (the agent reported the human's chat decision) or
+  // "overtaken" (a newer ask from the same session took its place). Absent (null) otherwise, and again after
+  // case.reopen_chat_decision. Additive: old apps ignore it.
+  closed_reason: ClosedReason.nullable().optional(),
+  // The human's words from the chat, as the agent quoted them. Kept after a reopen, as history.
+  chat_said: z.string().nullable().optional(),
+  // What the agent does now, as it said. Optional.
+  chat_next: z.string().nullable().optional(),
+  // When the case closed as decided in chat, and when the human reopened it.
+  chat_closed_at: z.string().nullable().optional(),
+  chat_reopened_at: z.string().nullable().optional(),
+  // The newer ask that took the place of an overtaken case.
+  overtaken_by_case_id: z.string().nullable().optional(),
   // Set when the agent closed the case with a waggle_update with `done: true` (HAIL-152): it has
   // finished and no answer will come. The case stays waiting_on_agent until the human taps Got it
   // (case.dismiss). Null otherwise. Old apps ignore the field.

@@ -65,6 +65,12 @@ export type ArtifactKind = z.infer<typeof ArtifactKind>;
 export const ReplyIntent = z.enum(["decision", "more_detail", "discuss"]);
 export type ReplyIntent = z.infer<typeof ReplyIntent>;
 
+// Why a case closed with no reply from the human (docs/decisions/2026-12-17-chat-decides-waggle-follows.md).
+// "decided_in_chat": the human decided in the agent's chat and the agent reported it (waggle_update
+// decided_in_chat). "overtaken": a newer ask from the same session took its place (the daemon backstop).
+export const ClosedReason = z.enum(["decided_in_chat", "overtaken"]);
+export type ClosedReason = z.infer<typeof ClosedReason>;
+
 // WAG-312: what a reply is, in the three blocks model. "decide": the human decided and the agent goes
 // ahead. "talk": Keep talking, the case stays open (discuss, more_detail, or comments with no pick). The
 // wire intent keeps its three values; the daemon computes the outcome on read and never stores it.

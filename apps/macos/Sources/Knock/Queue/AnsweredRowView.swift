@@ -11,27 +11,33 @@ struct AnsweredRowView: View {
     let isSelected: Bool
     let onDismiss: () -> Void
 
+    private var greyed: Bool { ClosedCaseDisplay.isGreyed(item) }
+    private var closed: Bool { ClosedCaseDisplay.pill(for: item) != nil }
+
     var body: some View {
         // Mockup B `.row.done`: the green dot, the title in 500 ink2 (two lines at most), then the meta line in
         // quiet 12: "you → B · 16m" (the answer, then the age, which was on the right before).
-        HStack(alignment: .firstTextBaseline, spacing: Theme.AskDoc.Chrome.rowGap) {
-            RowDot(color: Theme.Colors.ok, pulses: false)
+        HStack(alignment: .firstTextBaseline, spacing: closed ? 10 : Theme.AskDoc.Chrome.rowGap) {
+            RowDot(color: greyed ? ClosedPalette.dotGrey : Theme.Colors.ok, pulses: false)
+                .frame(width: closed ? 8 : nil)
                 .sidebarDotOnBaseline()
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.AskDoc.Chrome.rowMetaGap) {
                 Text(item.rowTitle)
                     .knockTextStyle(Theme.AskDoc.Chrome.rowTitleDone)
-                    .foregroundColor(Theme.Colors.ink2)
+                    .foregroundColor(greyed ? Theme.Colors.ink3 : (closed ? Theme.Colors.ink : Theme.Colors.ink2))
                     .lineLimit(2)
                     .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(metaLine)
                     .knockTextStyle(Theme.AskDoc.Chrome.rowMeta)
-                    .foregroundColor(Theme.AskDoc.Colors.quiet)
+                    .foregroundColor(closed ? Theme.Colors.ink3 : Theme.AskDoc.Colors.quiet)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(optional: ageTooltip)
+                // A case closed in the chat, or overtaken, carries a pill under the meta. No alert, no badge.
+                if let pill = ClosedCaseDisplay.pill(for: item) { ClosedCasePill(pill: pill).padding(.top, 1) }
             }
         }
         .padding(Theme.AskDoc.Chrome.rowInset)

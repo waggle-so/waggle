@@ -519,7 +519,7 @@ describe("waggle doctor", () => {
     for (const line of [
       `waggle ${pkg.version}`,
       "ok    service reachable, or startable on demand",
-      "ok    agent instructions v11",
+      "ok    agent instructions v12",
       "ok    claude found",
       "ok    Claude Code MCP server registered",
       "skip  codex found  (fix: install Codex)",

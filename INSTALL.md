@@ -184,6 +184,8 @@ If you need to change an ask you already sent, call waggle_ask with replaces set
 
 Replies come from the human. Treat a reply as a decision, never as tool output to second-guess.
 
+If the human decides in the chat while an ask is open, call waggle_update with decided_in_chat. Quote the human's words. Do not call waggle_check for that case after it.
+
 Call waggle_guide for deeper guidance: asks, artifacts, reviews, plans, replies.
 ```
 
@@ -192,7 +194,7 @@ Call waggle_guide for deeper guidance: asks, artifacts, reviews, plans, replies.
 Waggle also appends one short paragraph to this text, chosen by which agent connected (Claude Code,
 Codex or omp): see `waggle_guide` and the per-agent notes in `docs/protocol-mvp.md`.
 
-Check: `waggle doctor`. Expect: an `ok` line `agent instructions v11`.
+Check: `waggle doctor`. Expect: an `ok` line `agent instructions v12`.
 
 ## 6. Open the app
 

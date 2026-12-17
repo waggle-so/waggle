@@ -19,7 +19,7 @@ test("migration 62 adds question columns with safe defaults", () => {
   expect(cols("replies")).toEqual(expect.arrayContaining(["asks_question", "answered_at"]));
   expect(cols("messages")).toEqual(expect.arrayContaining(["answer", "answers_reply_id"]));
   expect(cols("cases")).toContain("answer_unread");
-  expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(62);
+  expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(63);
   const info = (t: string, c: string) => (db.query(`PRAGMA table_info(${t})`).all() as { name: string; dflt_value: string | null; notnull: number }[]).find((x) => x.name === c)!;
   expect(info("replies", "asks_question").dflt_value).toBe("0");
   expect(info("cases", "answer_unread").dflt_value).toBe("0");

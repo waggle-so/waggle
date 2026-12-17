@@ -119,46 +119,80 @@ const DECISIONS_FROM = `
     WHERE case_id = c.id AND intent = 'decision' AND state NOT IN ('failed', 'superseded')
       AND (choice IS NOT NULL OR choices_json IS NOT NULL)
     ORDER BY created_at DESC, rowid DESC LIMIT 1)
-  WHERE t.project = ?1 AND c.withdrawn_at IS NULL AND c.dismissed_at IS NULL`;
+  WHERE t.project = ?1 AND c.withdrawn_at IS NULL AND c.dismissed_at IS NULL
+    AND (c.closed_reason IS NULL OR c.closed_reason <> 'decided_in_chat')`;
+
+// A case the agent closed as decided in chat: one record, with the human's chat words as the answer.
+const CHAT_DECISIONS_FROM = `
+  FROM cases c
+  JOIN tasks t ON t.id = c.task_id
+  WHERE t.project = ?1 AND c.closed_reason = 'decided_in_chat' AND c.withdrawn_at IS NULL AND c.dismissed_at IS NULL`;
 
 export class ProjectLog {
   constructor(private readonly db: Database) {}
 
   decisions(project: string, limit = 50, offset = 0): { items: DecisionRecord[]; total: number } {
-    const total = (
-      this.db.query(`SELECT COUNT(*) AS n ${DECISIONS_FROM}`).get(project) as { n: number }
-    ).n;
-    const rows = this.db
+    const total =
+      (this.db.query(`SELECT COUNT(*) AS n ${DECISIONS_FROM}`).get(project) as { n: number }).n +
+      (this.db.query(`SELECT COUNT(*) AS n ${CHAT_DECISIONS_FROM}`).get(project) as { n: number }).n;
+    const order = this.db
       .query(
-        `SELECT c.id AS case_id, c.title, c.options_json, c.recommendation_why, c.created_at AS case_at,
-                r.id AS reply_id, r.choice, r.choices_json, r.message, r.created_at AS decided_at,
-                (SELECT seq FROM reply_option_sets WHERE reply_id = r.id) AS seq,
-                (SELECT kind FROM revisions WHERE case_id = c.id ORDER BY n DESC LIMIT 1) AS artifact_kind
-         ${DECISIONS_FROM}
-         ORDER BY r.created_at DESC, r.rowid DESC LIMIT ?2 OFFSET ?3`,
+        `SELECT case_id, at, kind FROM (
+           SELECT c.id AS case_id, r.created_at AS at, r.rowid AS rid, 'reply' AS kind ${DECISIONS_FROM}
+           UNION ALL
+           SELECT c.id AS case_id, c.chat_closed_at AS at, 0 AS rid, 'chat' AS kind ${CHAT_DECISIONS_FROM}
+         ) ORDER BY at DESC, rid DESC LIMIT ?2 OFFSET ?3`,
       )
-      .all(project, limit, offset) as {
-      case_id: string;
-      title: string;
-      options_json: string;
-      recommendation_why: string;
-      reply_id: string;
-      choice: string | null;
-      choices_json: string | null;
-      message: string | null;
-      decided_at: string;
-      seq: number | null;
-      artifact_kind: string | null;
-    }[];
-    const items = rows.map((row) => {
+      .all(project, limit, offset) as { case_id: string; at: string; kind: "reply" | "chat" }[];
+    const items: DecisionRecord[] = [];
+    for (const o of order) {
+      if (o.kind === "chat") {
+        const c = this.db
+          .query(
+            `SELECT c.title, c.options_json, c.chat_said, c.chat_next,
+                    (SELECT kind FROM revisions WHERE case_id = c.id ORDER BY n DESC LIMIT 1) AS artifact_kind
+             FROM cases c WHERE c.id = ?`,
+          )
+          .get(o.case_id) as { title: string; options_json: string; chat_said: string; chat_next: string | null; artifact_kind: string | null };
+        items.push({
+          case_id: o.case_id,
+          question: c.title,
+          decided_at: o.at,
+          pick: c.chat_said,
+          why: c.chat_next ?? "",
+          option_count: (JSON.parse(c.options_json) as unknown[]).length,
+          artifact_kind: c.artifact_kind,
+        });
+        continue;
+      }
+      const row = this.db
+        .query(
+          `SELECT c.id AS case_id, c.title, c.options_json, c.recommendation_why,
+                  r.id AS reply_id, r.choice, r.choices_json, r.message, r.created_at AS decided_at,
+                  (SELECT seq FROM reply_option_sets WHERE reply_id = r.id) AS seq,
+                  (SELECT kind FROM revisions WHERE case_id = c.id ORDER BY n DESC LIMIT 1) AS artifact_kind
+           ${DECISIONS_FROM} AND c.id = ?2`,
+        )
+        .get(project, o.case_id) as {
+        case_id: string;
+        title: string;
+        options_json: string;
+        recommendation_why: string;
+        choice: string | null;
+        choices_json: string | null;
+        message: string | null;
+        decided_at: string;
+        seq: number | null;
+        artifact_kind: string | null;
+      };
       const set = this.optionSet(row.case_id, row.seq, row.options_json, row.recommendation_why);
       const ids = row.choices_json !== null ? (JSON.parse(row.choices_json) as string[]) : row.choice ? [row.choice] : [];
       const names = ids.map((id) => {
-        const o = set.options.find((x) => x.id === id);
-        return o ? (o.title ?? o.label) : id;
+        const opt = set.options.find((x) => x.id === id);
+        return opt ? (opt.title ?? opt.label) : id;
       });
       const note = row.message?.trim() ?? "";
-      return {
+      items.push({
         case_id: row.case_id,
         question: row.title,
         decided_at: row.decided_at,
@@ -166,8 +200,8 @@ export class ProjectLog {
         why: note !== "" ? note : set.why,
         option_count: set.options.length,
         artifact_kind: row.artifact_kind,
-      };
-    });
+      });
+    }
     return { items, total };
   }
 
@@ -191,8 +225,12 @@ export class ProjectLog {
     const d = this.db
       .query(`SELECT COUNT(*) AS n, MAX(r.created_at) AS last ${DECISIONS_FROM}`)
       .get(project) as { n: number; last: string | null };
+    const chat = this.db
+      .query(`SELECT COUNT(*) AS n, MAX(c.chat_closed_at) AS last ${CHAT_DECISIONS_FROM}`)
+      .get(project) as { n: number; last: string | null };
     const comments = (this.db.query(`SELECT COUNT(*) AS n FROM (${COMMENTS_SQL})`).get(project) as { n: number }).n;
-    return { decisions: d.n, comments, last_decision_at: d.last };
+    const last = [d.last, chat.last].filter((x): x is string => x !== null).sort().pop() ?? null;
+    return { decisions: d.n + chat.n, comments, last_decision_at: last };
   }
 
   recentComments(project: string, limit: number): string[] {

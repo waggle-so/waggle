@@ -37,6 +37,8 @@ export const INVALID_ERROR_CODES: readonly string[] = [
   "replaces_case_invalid",
   "question_unanswered",
   "answer_is_a_pointer",
+  "chat_close_refused",
+  "case_not_chat_decided",
 ];
 
 // Every code of an artifact problem (ArtifactError in stage.ts, ingest.ts and attachments.ts).

@@ -13,6 +13,7 @@ export const RULE_LINES: readonly string[] = [
   "Ask the human through Waggle (waggle_ask), not in the terminal, for the requests set in Waggle > Settings > Requests.",
   "Call waggle_settings if you do not know them.",
   "Give options and a recommendation, then wait for the reply.",
+  "If the human decides in the chat while an ask is open, call waggle_update with decided_in_chat. Quote the human's words.",
 ];
 export const RULE_BLOCK = [RULE_START, ...RULE_LINES, RULE_END].join("\n");
 
