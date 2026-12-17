@@ -1993,7 +1993,7 @@ export class Store {
     this.db.transaction(() => {
       this.db
         .query(
-          `UPDATE cases SET status = 'resolved', dismissed_at = ?, status_before_dismiss = ?, updated_at = ?
+          `UPDATE cases SET status = 'resolved', answer_unread = 0, dismissed_at = ?, status_before_dismiss = ?, updated_at = ?
            WHERE id = ?`,
         )
         .run(now, row.status, now, caseId);
@@ -2508,7 +2508,7 @@ export class Store {
       this.db.query(`UPDATE replies SET attachments_json = ? WHERE id = ?`).run(JSON.stringify(ingested.records), id);
     }
     this.db
-      .query(`UPDATE cases SET status = 'waiting_on_agent', updated_at = ? WHERE id = ?`)
+      .query(`UPDATE cases SET status = 'waiting_on_agent', answer_unread = 0, updated_at = ? WHERE id = ?`)
       .run(now, caseId);
     events.push(this.appendEvent("reply.state_changed", { reply_id: id, case_id: caseId }));
     events.push(this.appendEvent("case.updated", { case_id: caseId }));

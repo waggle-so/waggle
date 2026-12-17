@@ -178,4 +178,43 @@ describe("case.update with answer", () => {
     expect(last.answer).toBe("It is fine.");
     expect(last.answers_reply_id ?? null).toBeNull();
   });
+
+  // WAG-433: a reply, a decision or a dismiss proves the human saw the answer.
+  async function answeredCase() {
+    const client = await rpcConnect(join(home, "knock.sock"));
+    clients.push(client);
+    await client.request("session.hello", { session_id: `sess-ans-${n++}`, cwd: join(home, "work"), parent_pid: 4242 });
+    const created = await client.request("case.create", question);
+    const caseId = (created.result as { id: string }).id;
+    await client.request("case.update", { case_id: caseId, message: "m", working: true, answer: "It is fine.", knows_answer: true });
+    return caseId;
+  }
+  const inNeedsYou = (caseId: string) => store.listCases("needs_you").some((c) => c.id === caseId);
+
+  test("an answer with no reply stays in Needs you", async () => {
+    const caseId = await answeredCase();
+    expect(store.getCase(caseId)!.case.answer_unread).toBe(true);
+    expect(inNeedsYou(caseId)).toBe(true);
+  });
+
+  test("a reply clears the unread answer", async () => {
+    const caseId = await answeredCase();
+    store.submitReply(caseId, { idempotency_key: `k-r-${n++}`, comments: [], captures: [], message: "Thanks" });
+    expect(store.getCase(caseId)!.case.answer_unread).toBe(false);
+    expect(inNeedsYou(caseId)).toBe(false);
+  });
+
+  test("a decision clears the unread answer", async () => {
+    const caseId = await answeredCase();
+    store.submitReply(caseId, { idempotency_key: `k-d-${n++}`, comments: [], captures: [], choice: "a" });
+    expect(store.getCase(caseId)!.case.answer_unread).toBe(false);
+    expect(inNeedsYou(caseId)).toBe(false);
+  });
+
+  test("a dismiss clears the unread answer", async () => {
+    const caseId = await answeredCase();
+    store.dismissCase(caseId);
+    expect(store.getCase(caseId)!.case.answer_unread).toBe(false);
+    expect(inNeedsYou(caseId)).toBe(false);
+  });
 });

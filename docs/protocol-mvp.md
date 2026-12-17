@@ -1128,6 +1128,9 @@ The human can mark a reply as a question. The agent must answer it in Waggle, no
   under 200 characters and only says the answer is in the chat, the terminal or above.
 - `Case.answer_unread` (boolean): an answer the human has not seen. While true, the case is in the `cases.list` result
   for `status: "needs_you"` and counts in the needs-you count, even when its own status is `waiting_on_agent`.
+  A reply, a decision or a dismiss on the case also sets it to false, in the same transaction, with the usual
+  `case.updated` (WAG-433). The app calls `case.mark_answer_seen` at once when an answer arrives on the selected case
+  while the window is key and the app is active.
 - `case.mark_answer_seen` `{ case_id }` returns the `Case` with `answer_unread` false. Unknown case: `-32001`.
 - `questions.list` `{ project_id? }` returns `{ questions: ReplyQuestion[] }`. `project_id` is the task's project name
   (a case has no project id). The list holds at most 200 questions: those still waiting first, then newest first.

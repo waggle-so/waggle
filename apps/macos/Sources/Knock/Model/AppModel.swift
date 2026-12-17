@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Combine
 
@@ -119,6 +120,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var dismissUndo: DismissUndo?
     @Published private(set) var connectionState: KnockClient.ConnectionState = .connecting
     @Published private(set) var selectedCaseId: String?
+    /// Test hook: selects a case row without a daemon round trip.
+    func selectForTesting(_ id: String?) { selectedCaseId = id }
     @Published private(set) var selectedCaseDetail: CaseDetail?
     @Published private(set) var lastErrorMessage: String?
     /// Ticks once a minute so idle-time labels stay current without a
@@ -1206,6 +1209,7 @@ final class AppModel: ObservableObject {
         applyClosed(closedRaw)
         // A case whose answer was marked seen is no longer unread: a later answer may ask again.
         answerSeenRequested.formIntersection(needsYouCases.filter(\.answerUnread).map(\.id))
+        markSelectedAnswerSeenIfAttended()
         checkQueueShowsEveryNeedsYou(daemonCount: needsYouRaw.count)
         for item in needsYouCases {
             deliveryStatusByCaseId.removeValue(forKey: item.id)
@@ -1578,6 +1582,19 @@ final class AppModel: ObservableObject {
 
     /// Cases whose "answer seen" call is out and whose row still shows the answer unread.
     private var answerSeenRequested: Set<String> = []
+
+    /// Whether a person is looking at the app: it is active and a window is key. Tests replace it.
+    var isAttended: () -> Bool = { NSApp.isActive && NSApp.keyWindow != nil }
+
+    /// WAG-433: an answer that arrives on the case the person has open is seen at once. Only the selected case,
+    /// and only while the app is attended. Other cases stay in Needs you until opened (WAG-431).
+    @discardableResult
+    func markSelectedAnswerSeenIfAttended() -> Bool {
+        guard let id = selectedCaseId,
+              let row = needsYouCases.first(where: { $0.id == id }) ?? waitingOnAgentCases.first(where: { $0.id == id }),
+              row.answerUnread, isAttended() else { return false }
+        return requestAnswerSeen(for: row)
+    }
 
     /// Tells the daemon the person has the answer in front of them. Once per unread answer: a refresh or a
     /// second open while it is pending does nothing. Returns whether it sent the call.
