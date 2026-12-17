@@ -1664,6 +1664,21 @@ CREATE INDEX idx_cases_auto_at ON cases(auto_at) WHERE auto_at IS NOT NULL;
       add("cases", "answer_unread", "answer_unread INTEGER NOT NULL DEFAULT 0");
     },
   },
+  {
+    version: 63,
+    // Chat decides, Waggle follows (docs/decisions/2026-12-17-chat-decides-waggle-follows.md).
+    // closed_reason = why the case closed with no reply: decided_in_chat or overtaken. chat_said / chat_next =
+    // the human's words and what the agent does now. chat_closed_at = when it closed. overtaken_by_case_id = the
+    // newer ask that took its place. chat_reopened_at = when the human said "That is not what I said".
+    // Additive: old rows keep NULL.
+    sql: "",
+    up: (db) => {
+      const cols = db.query(`PRAGMA table_info(cases)`).all() as { name: string }[];
+      for (const col of ["closed_reason", "chat_said", "chat_next", "chat_closed_at", "overtaken_by_case_id", "chat_reopened_at"]) {
+        if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE cases ADD COLUMN ${col} TEXT`);
+      }
+    },
+  },
 ];
 
 export function migrate(db: Database): void {

@@ -45,6 +45,8 @@ export type Event = z.infer<typeof Event>;
 
 export const CasesListParams = z.object({
   status: z.enum(["needs_you", "waiting_on_agent", "resolved"]).optional(),
+  // true: only the cases that closed with no reply (decided in chat, or overtaken). The app lists them in Answered.
+  closed_reason: z.literal(true).optional(),
 });
 export type CasesListParams = z.infer<typeof CasesListParams>;
 // A `cases.list` row is a Case that leaves out `first_options` while it equals `options` (PERF-4).
@@ -189,6 +191,14 @@ export type QuestionsListParams = z.infer<typeof QuestionsListParams>;
 // (needs_you), so the person picks another option in the usual pane and the pick goes to the agent as a normal reply.
 export const CaseChangeMindParams = z.object({ case_id: z.string().min(1) });
 export type CaseChangeMindParams = z.infer<typeof CaseChangeMindParams>;
+
+// case.reopen_chat_decision: "That is not what I said" on a case closed as decided_in_chat. The case returns to
+// needs_you, chat_said stays as history, and the next waggle_check returns the human's note to the agent.
+export const CaseReopenChatDecisionParams = z.object({
+  case_id: z.string().min(1),
+  note: z.string().trim().max(2000).optional(),
+});
+export type CaseReopenChatDecisionParams = z.infer<typeof CaseReopenChatDecisionParams>;
 
 // case.restore (HAIL-32): the Undo half of case.dismiss. Clears dismissed_at
 // and puts the case back in the status it held right before the dismiss.

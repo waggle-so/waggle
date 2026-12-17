@@ -271,3 +271,8 @@ These inputs still work. Waggle will remove them after two releases. Do not use 
 - `questions` (with `points`, `now`, `variants`): use items with a `group`.
 - Top-level `options`, `recommendation`, `select` and `max`: use one item.
 - `more_detail` as a request name: the reply is Keep talking. See the after-the-reply guide.
+
+## When the human decides in the chat
+
+If the human decides in the chat while your ask is open, call waggle_update with decided_in_chat and quote their words.
+Do not leave the ask open. Call waggle_guide({ topic: "after-the-reply" }) for the example.

@@ -40,3 +40,4 @@ Follow the writing style in Waggle's server instructions. The human picks it in 
 - Treat the reply as the human's decision. Apply it.
 - If the artifact changes, call `waggle_update` with the new revision.
 - If you need more after an answer, call `waggle_ask` again with `follows` set to the earlier `case_id`.
+- If the human decides in the chat while an ask is open, call `waggle_update` with `decided_in_chat`. Quote the human's words in `said`. Send `message` empty. Do not call `waggle_check` for that case after it.

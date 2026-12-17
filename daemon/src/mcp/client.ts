@@ -66,6 +66,8 @@ const RPC_CODE_ERROR_CODES: Record<number, string> = {
   [-32009]: "choice_not_offered",
   [-32011]: "question_unanswered",
   [-32012]: "answer_is_a_pointer",
+  [-32013]: "chat_close_refused",
+  [-32014]: "case_not_chat_decided",
 };
 
 export class DaemonRpcError extends Error {

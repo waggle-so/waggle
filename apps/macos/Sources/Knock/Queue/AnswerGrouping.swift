@@ -104,8 +104,9 @@ enum AnswerGrouping {
 
     /// Splits the `waiting_on_agent` cases into the ones still waiting and the
     /// answered ones. Each side keeps the input order (newest created first).
+    /// `closed` is the cases that closed with no reply (decided in chat, overtaken): they list as answered.
     static func split(
-        waiting: [Case], allCases: [Case], now: Date
+        waiting: [Case], allCases: [Case], closed: [Case] = [], now: Date
     ) -> (waiting: [Case], answered: [Case]) {
         let followed = followedUpIds(in: allCases)
         var stillWaiting: [Case] = []
@@ -117,6 +118,7 @@ enum AnswerGrouping {
                 answered.append(item)
             }
         }
+        answered.append(contentsOf: closed.filter { $0.closedReason != nil && $0.dismissedAt == nil })
         answered.sort { lhs, rhs in
             let l = answeredAt(lhs) ?? .distantPast
             let r = answeredAt(rhs) ?? .distantPast
@@ -129,7 +131,9 @@ enum AnswerGrouping {
     /// When the human answered: the latest reply's time. It is the age the
     /// Answered rows show and the day they sit in.
     static func answeredAt(_ item: Case) -> Date? {
-        item.latestReplyAtDate ?? item.firstReplySubmittedAtDate ?? item.createdAtDate
+        // A case closed in chat or overtaken has no reply: it sits at the time it closed.
+        if item.closedReason != nil { return item.chatClosedAtDate ?? item.updatedAtDate }
+        return item.latestReplyAtDate ?? item.firstReplySubmittedAtDate ?? item.createdAtDate
     }
 
     struct DaySection: Equatable {

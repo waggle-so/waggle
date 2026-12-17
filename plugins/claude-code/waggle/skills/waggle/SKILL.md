@@ -58,6 +58,7 @@ Follow the writing style in Waggle's server instructions. The human picks it in 
 - If the artifact changes, call `waggle_update` with the new revision and one line that says what changed.
 - If you need more after an answer, call `waggle_ask` again with `follows` set to the earlier `case_id`.
 - To change an ask you already sent, call `waggle_ask` with `replaces` set to its `case_id`.
+- If the human decides in the chat while an ask is open, call `waggle_update` with `decided_in_chat`. Quote the human's words in `said`. Send `message` empty. Do not call `waggle_check` for that case after it.
 
 ## What the human sees in this session
 

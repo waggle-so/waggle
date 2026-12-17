@@ -9,7 +9,7 @@ import Foundation
 // whenever the text changes.
 struct AgentInstructionsTests {
     @Test func fullTextStaysUnderAboutThreeThousandCharacters() {
-        #expect(AgentInstructions.text.count < 3200)
+        #expect(AgentInstructions.text.count < 3400)
     }
 
     @Test func fullTextCoversTheRequiredBeats() {

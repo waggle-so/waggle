@@ -382,6 +382,16 @@ extension KnockClient {
         try await call("cases.list", params: CasesListParams(status: status))
     }
 
+    /// The cases that closed with no reply: decided in chat, or overtaken by a newer ask.
+    func casesListClosed() async throws -> [Case] {
+        try await call("cases.list", params: CasesListParams(status: nil, closedReason: true))
+    }
+
+    /// "That is not what I said" on a case closed as decided in chat (case.reopen_chat_decision).
+    func caseReopenChatDecision(caseId: String, note: String?) async throws -> Case {
+        try await call("case.reopen_chat_decision", params: CaseReopenChatDecisionParams(caseId: caseId, note: note))
+    }
+
     func casesGet(id: String) async throws -> CaseDetail {
         try await call("cases.get", params: CasesGetParams(id: id))
     }

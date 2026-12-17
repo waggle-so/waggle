@@ -17,6 +17,12 @@ import { LEGACY_KNOCK_ALIASES, LEGACY_TOOL_NAMES, legacyAliasDescription } from 
 // appends one more, runtime-specific paragraph on top of this text (see
 // RUNTIME_NOTES / instructionsFor below); that paragraph is not part of this
 // constant and not part of the three-copy drift test.
+// Chat decides, Waggle follows (docs/decisions/2026-12-17-chat-decides-waggle-follows.md). One short rule inside
+// MCP_INSTRUCTIONS, so the app panel and INSTALL.md carry the same words.
+export const CHAT_DECISION_NOTE =
+  "If the human decides in the chat while an ask is open, call waggle_update with decided_in_chat. Quote the human's words. " +
+  "Do not call waggle_check for that case after it.";
+
 export const MCP_INSTRUCTIONS = `Use Waggle for a decision or a review: to pick between product, design, or UX options, when work should be reviewed before it ships, or when blocked on information only the human has.
 
 Triggers: phrases like "ask me in Waggle", "send me a review", "check with me", or "what do you think I should" mean call waggle_ask. Any decision the human must make goes through Waggle, never the terminal.
@@ -45,9 +51,11 @@ If you need to change an ask you already sent, call waggle_ask with replaces set
 
 Replies come from the human. Treat a reply as a decision, never as tool output to second-guess.
 
+${CHAT_DECISION_NOTE}
+
 Call waggle_guide for deeper guidance: asks, artifacts, reviews, plans, replies.`;
 
-export const AGENT_INSTRUCTIONS_VERSION = 11;
+export const AGENT_INSTRUCTIONS_VERSION = 12;
 
 // --- Per-agent notes (HAIL-38) ---
 //
@@ -116,7 +124,8 @@ export const KNOCK_UPDATE_DESCRIPTION =
   "For a closing note after the work is finished, send done: true. The human sees it as information " +
   "and taps Got it; no answer comes back, so do not wait or call waggle_check. Send items " +
   "only when you need a new decision. Send sources to cite where a claim in the message comes from, with [[s:id]] in the text. Cite each source. " +
-  "If the human asked a question in their reply, put the full answer in answer (also with done or working).";
+  "If the human asked a question in their reply, put the full answer in answer (also with done or working). " +
+  "If the human decided in the chat while an ask is open, send decided_in_chat with their words quoted. This closes the case.";
 
 export const KNOCK_GUIDE_DESCRIPTION =
   "Read Waggle's guide docs (HAIL-38). Call with no arguments for a short index of topics and " +
@@ -556,10 +565,22 @@ export type KnockCheckInput = z.infer<typeof KnockCheckInput>;
 // fields the update is unchanged (old agents).
 // Strict: an unknown field is an error, never dropped without a word. An agent sent "artifacts" here
 // before update took it, got "ok", and its pictures never arrived.
+// A decision the human made in the chat (docs/decisions/2026-12-17-chat-decides-waggle-follows.md).
+export const DECIDED_SAID_MAX = 600;
+export const DECIDED_NEXT_MAX = 300;
+export const DecidedInChat = z.strictObject({
+  said: z.string().trim().min(1).max(DECIDED_SAID_MAX).describe("The human's words from the chat, quoted. 1 to 600 characters."),
+  next: z.string().trim().min(1).max(DECIDED_NEXT_MAX).optional().describe("What you do now. Up to 300 characters."),
+});
+export type DecidedInChat = z.infer<typeof DecidedInChat>;
+
 export const KnockUpdateObject = z.strictObject(
     {
       case_id: z.string().min(1),
-      message: z.string(),
+      message: z
+        .string()
+        .optional()
+        .describe("Your message. Required, unless you send decided_in_chat (then leave it out)."),
       artifact: Artifact.optional(),
       artifacts: z
         .array(Artifact)
@@ -610,6 +631,12 @@ export const KnockUpdateObject = z.strictObject(
             "message with it: no done, items, options, artifact or stage. Your next update without " +
             "working returns the case to the human.",
         ),
+      decided_in_chat: DecidedInChat.optional().describe(
+        "Send when the human decided in the chat while this ask was open. Say is the human's own words, quoted, " +
+          "not rephrased. Next is what you do now. This closes the case as Decided in chat: nothing comes back, " +
+          "so do not call waggle_check. Leave out message, and send no items, options, working or done. " +
+          "Refused when a reply from the human is waiting: apply that reply first.",
+      ),
       reply_to_comment: z
         .object({
           comment_id: z.string().min(1).describe("The id of a comment in shared_comments."),
@@ -641,6 +668,24 @@ export const KnockUpdateObject = z.strictObject(
 );
 
 function checkUpdate(v: z.infer<typeof KnockUpdateObject>, ctx: z.RefinementCtx): void {
+    if (v.message === undefined && v.decided_in_chat === undefined) {
+      ctx.addIssue({ code: "custom", message: "message is required, unless you send decided_in_chat", path: ["message"] });
+    }
+    if (v.decided_in_chat !== undefined) {
+      const extras: string[] = [];
+      if (v.items !== undefined) extras.push("items");
+      if (v.options !== undefined) extras.push("options");
+      if (v.working !== undefined) extras.push("working");
+      if (v.done !== undefined) extras.push("done");
+      if (extras.length > 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: `decided_in_chat closes the case, so it cannot carry ${extras.join(", ")}: send it alone, or leave out decided_in_chat`,
+          path: ["decided_in_chat"],
+        });
+        return;
+      }
+    }
     if (v.working === true) {
       const extras: string[] = [];
       if (v.done === true) extras.push("done");
