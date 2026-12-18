@@ -17,6 +17,8 @@ struct DecisionListView: View {
     /// The thumbnail of a row, or an artifact above the list, was clicked: full size.
     var onOpenArtifact: () -> Void = {}
 
+    /// The scroll id of a row: the page scrolls a row into view when the person opens it.
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             progress
@@ -104,8 +106,9 @@ private struct DecisionRowView: View {
     private var point: QuestionPoint? { question.points.first }
     private var isOpen: Bool { doc.isOpen(question) }
     private var isDecided: Bool { doc.isDecided(question) }
-    /// Beside the options when the open row is wide enough, else stacked (design: 700 pt of page).
-    private var sideBySide: Bool { openWidth >= 560 }
+    /// Beside the options when the open row is wide enough, else stacked (design: 700 pt of page). The options keep
+    /// at least 300 pt, so their titles stay readable.
+    private var sideBySide: Bool { openWidth >= 700 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -195,9 +198,9 @@ private struct DecisionRowView: View {
                 answerLine
                 if !isDecided, let why = point?.recommendationWhy.map(AgentMarkdown.singleLine), !why.isEmpty {
                     Text(why)
-                        .knockTextStyle(Theme.Typography.body13_5w400)
-                        .foregroundColor(Theme.Colors.ink2)
-                        .lineLimit(2)
+                        .knockTextStyle(Theme.Typography.body13w400)
+                        .foregroundColor(Theme.Colors.ink3)
+                        .lineLimit(1)
                 }
             }
         }
@@ -214,11 +217,14 @@ private struct DecisionRowView: View {
                 .lineLimit(2)
         } else if let recommended = point.flatMap({ RecommendationText.line(for: $0) }) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("✦").foregroundColor(Theme.Colors.recommendedTagText)
-                Text(recommended).foregroundColor(Theme.Colors.ink)
+                Text("✦")
+                    .knockTextStyle(Theme.Typography.cardTitle15w650)
+                    .foregroundColor(Theme.Colors.recommendedTagText)
+                Text(recommended)
+                    .knockTextStyle(Theme.Typography.cardTitle15w650)
+                    .foregroundColor(Theme.Colors.ink)
+                    .lineLimit(2)
             }
-            .knockTextStyle(Theme.Typography.cardTitle15w650)
-            .lineLimit(2)
         } else if let marks = Optional(doc.markLines(question)), !marks.isEmpty {
             Text(marks.joined(separator: " · "))
                 .knockTextStyle(Theme.Typography.cardTitle15w650)
@@ -279,7 +285,7 @@ private struct DecisionRowView: View {
                 if sideBySide {
                     HStack(alignment: .top, spacing: 14) {
                         artifactBox().frame(maxWidth: .infinity).layoutPriority(1.15)
-                        options.frame(maxWidth: .infinity)
+                        options.frame(minWidth: 300, maxWidth: .infinity)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
