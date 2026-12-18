@@ -35,6 +35,7 @@ An article by the Claude Code team describes a page with every open decision on 
 
 ## Comments
 - "also showing included artifacts supporting context for the decison though": each row, the open row and the answered decision now show their artifacts. Done in the prototypes and in C4 and C8.
+- Review of the guide text (case c_fb57800b-f934-40b6-b33e-9c520abb1750): "Approve and merge". The need names the decision first, then background, the change, and what to judge.
 
 ## Open questions
 - Older decisions stay unlinked. This record assumes no automatic matching.
