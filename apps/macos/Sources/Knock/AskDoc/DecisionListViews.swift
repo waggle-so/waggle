@@ -11,8 +11,8 @@ struct DecisionListView: View {
     /// The title of the ask. A group with this same title shows no heading (it would repeat the page title).
     var caseTitle: String?
     var isLocked = false
-    /// The live artifact box of the open row. `nil` shows no artifact in rows (full size has its stage).
-    var artifactBox: (() -> AnyView)?
+    /// The figure of the open row (`stacked`: above the options, short). `nil` shows no artifact in rows.
+    var artifactBox: ((_ stacked: Bool) -> AnyView)?
     /// "Ask for more detail" sends a `more_detail` reply about the open row.
     let onAskForDetail: (_ about: String?) -> Void
     let onAskForDetailFormat: (_ format: ReplyFormat, _ about: String?) -> Void
@@ -130,7 +130,7 @@ private struct DecisionRowView: View {
     @ObservedObject var composer: ComposerViewModel
     let thumb: RowArtifactsModel.Thumb?
     let isLocked: Bool
-    let artifactBox: (() -> AnyView)?
+    let artifactBox: ((_ stacked: Bool) -> AnyView)?
     let onAskForDetail: (String?) -> Void
     let onAskForDetailFormat: (ReplyFormat, String?) -> Void
     let onOpenArtifact: () -> Void
@@ -141,9 +141,8 @@ private struct DecisionRowView: View {
     private var point: QuestionPoint? { question.points.first }
     private var isOpen: Bool { doc.isOpen(question) }
     private var isDecided: Bool { doc.isDecided(question) }
-    /// Beside the options when the open row is wide enough, else stacked (design: 700 pt of page; the pane column is about 610 pt, so 580 here). The options keep
-    /// at least 300 pt, so their titles stay readable.
-    private var sideBySide: Bool { openWidth >= 580 }
+    /// The figure is beside the options when the row is wide enough (`DecisionFigureLayout`), else above them.
+    private var sideBySide: Bool { DecisionFigureLayout.isBeside(rowWidth: openWidth) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -312,16 +311,17 @@ private struct DecisionRowView: View {
                 .modifier(AskForPanelCard(isCard: true))
             } else if let artifactBox, thumb != nil {
                 if sideBySide {
+                    // Beside: the top of the figure is on the line of the first option.
                     HStack(alignment: .top, spacing: 14) {
-                        artifactBox().frame(maxWidth: .infinity).layoutPriority(1.15)
-                        options.frame(minWidth: 300, maxWidth: .infinity)
+                        artifactBox(false)
+                            .frame(width: DecisionFigureLayout.besideFigureWidth(contentWidth: openWidth - 64))
+                        options.frame(maxWidth: .infinity)
                     }
                 } else {
-                    // Stacked: the options first, so the header and the first options are in view when the row
-                    // opens. The artifact box is tall; under the options it never pushes them off screen.
+                    // Above: short, so the first options stay in view.
                     VStack(alignment: .leading, spacing: 12) {
+                        artifactBox(true)
                         options
-                        artifactBox()
                     }
                 }
             } else {

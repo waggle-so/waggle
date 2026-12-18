@@ -128,11 +128,13 @@ final class RowArtifactsModel: ObservableObject {
         let revision = tab.revision
         snapshotLoads[revision] = Task { [weak self] in
             let loader = ArtifactPreviewLoader(client: client)
-            await loader.load(caseId: request.id, revision: revision, caseKind: request.kind, cardWidth: 360)
             guard let self else { return }
-            switch loader.state {
-            case .htmlSnapshot(let image, _), .diagramSnapshot(let image): self.snapshots[revision] = image
-            default: break
+            if tab.kind == .htmlBundle {
+                // The whole page at its own width, as the figure shows it (aspect fit in the thumbnail).
+                if let image = await loader.figureHTML(caseId: request.id, revision: revision, anchor: nil) { self.snapshots[revision] = image }
+            } else {
+                await loader.load(caseId: request.id, revision: revision, caseKind: request.kind, cardWidth: 720)
+                if case .diagramSnapshot(let image) = loader.state { self.snapshots[revision] = image }
             }
             self.snapshotLoads[revision] = nil
             self.republish(revision: revision)
@@ -177,9 +179,8 @@ struct RowThumbnailView: View {
             if let image = thumb.image {
                 Image(nsImage: image)
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
-                    .clipped()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: Self.size.width, height: Self.size.height)
             } else {
                 Image(systemName: thumb.symbol)
                     .font(.system(size: 14, weight: .regular))

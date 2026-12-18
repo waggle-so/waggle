@@ -87,6 +87,9 @@ struct CasePaneDetailView: View {
     @StateObject private var liveArtifact: LiveArtifactModel
     /// WAG-435: the thumbnail of each row of a decision list.
     @StateObject private var rowArtifacts = RowArtifactsModel()
+    @StateObject private var figures = DecisionFigureModel()
+    /// The 1-based option whose picture the figure shows (hover, focus or a number button); `nil`: the decision's own.
+    @State private var figureShown: Int?
     /// WAG-410: "Continue in a new session" for a case whose agent session ended. Starts only on a click.
     @StateObject private var continueSession = ContinueEvidence.makeModel()
     /// Failures hidden on the status line (C10).
@@ -1077,14 +1080,23 @@ struct CasePaneDetailView: View {
                 doc: binding, composer: sendFlow.composer, rowArtifacts: rowArtifacts,
                 caseTitle: detail.case.title,
                 isLocked: isAnswerDisplayLocked || sendFlow.deliveryState.state != .idle,
-                artifactBox: detail.case.hasArtifact ? { AnyView(rowArtifactBox) } : nil,
+                artifactBox: detail.case.hasArtifact ? { stacked in AnyView(rowArtifactBox(stacked: stacked)) } : nil,
                 onAskForDetail: { sendFlow.askForMoreDetail(about: $0) },
                 onAskForDetailFormat: { sendFlow.askForMoreDetail(format: $0, about: $1) },
                 onOpenArtifact: { openReview(.artifactOpenedFull, revision: liveArtifact.selectedTab?.revision) })
                 .environment(\.optionPeek) { itemId, position in peekOption(itemId: itemId, position: position, doc: doc) }
                 .onChange(of: doc.openIndex) { _, open in
+                    figureShown = nil
                     if open == nil, sendFlow.composer.isAskingForDetail { sendFlow.composer.cancelAskingForDetail() }
                 }
+        }
+        .task {
+            // Evidence only (WAG-435): `KNOCK_EVIDENCE_FIGURE_SHOW=<option>,<delay s>` shows that option's picture, as a hover does.
+            guard let raw = ProcessInfo.processInfo.environment["KNOCK_EVIDENCE_FIGURE_SHOW"] else { return }
+            let parts = raw.split(separator: ",").map(String.init)
+            guard let position = parts.first.flatMap(Int.init) else { return }
+            try? await Task.sleep(for: .seconds(parts.count > 1 ? Double(parts[1]) ?? 6 : 6))
+            if let itemId = decisionFocus?.itemIds.first { peekOption(itemId: itemId, position: position, doc: askDoc.doc) }
         }
         .task(id: rowArtifactsKey) {
             rowArtifacts.refresh(request: detail.case, doc: askDoc.doc ?? doc, tabs: detail.artifactTabs(), client: model.client)
@@ -1097,24 +1109,38 @@ struct CasePaneDetailView: View {
         return detail.artifactTabs().map { "\($0.id)@\($0.revision)" }.joined(separator: ",") + "|" + picks
     }
 
-    /// The live box inside the open row (C4): the artifact beside the options, or stacked when the row is narrow.
-    private var rowArtifactBox: some View {
-        DecisionArtifactView(
-            model: liveArtifact, composer: sendFlow.composer, caseKind: detail.case.kind, client: model.client,
-            onOpen: { openReview(.artifactOpenedFull, revision: liveArtifact.selectedTab?.revision) },
-            onInteract: { recordPreviewInteraction() },
-            fillsHeight: false, onOpenWindow: openTabInWindow, onOpenBrowser: openTabInBrowser,
-            canComment: !isAnswerDisplayLocked, followsComposer: false)
+    /// The figure inside the open row (WAG-435): one whole picture of the artifact, with a caption bar and a number
+    /// button for each option that has its own picture. A click opens full size.
+    private func rowArtifactBox(stacked: Bool) -> some View {
+        let focus = decisionFocus
+        let tabs = liveArtifact.tabs
+        let options = (focus?.options ?? []).enumerated().map { index, option in
+            FigureOption(
+                position: index + 1, title: option.title ?? option.label,
+                hasPicture: ArtifactTabs.link(for: option, in: tabs, current: nil) != nil)
+        }
+        return DecisionFigureView(
+            model: liveArtifact, figures: figures, caseId: detail.case.id, caseKind: detail.case.kind, client: model.client,
+            options: options,
+            shownPosition: figureShown ?? focus?.pick.flatMap { pick in focus?.options.firstIndex { $0.id == pick.id }.map { $0 + 1 } },
+            stacked: stacked,
+            onShow: { position in
+                figureShown = position
+                if let itemId = focus?.itemIds.first { peekOption(itemId: itemId, position: position, doc: askDoc.doc) }
+            },
+            onOpen: { openReview(.artifactOpenedFull, revision: liveArtifact.selectedTab?.revision) })
             .coachMarkAnchor(.artifact)
     }
 
-    /// An option is under the pointer or the keyboard focus: the box shows its artifact or anchor. When it ends,
-    /// the box goes back to the decision of the open row.
-    private func peekOption(itemId: String, position: Int?, doc: QuestionsDocModel) {
+    /// An option is under the pointer or the keyboard focus: the figure shows its artifact or anchor. When it ends,
+    /// the figure goes back to the decision of the open row.
+    private func peekOption(itemId: String, position: Int?, doc: QuestionsDocModel?) {
         guard let item = detail.case.items.first(where: { $0.id == itemId }) else { return }
-        if let position, position >= 1, position <= item.options.count {
-            liveArtifact.follow(option: item.options[position - 1])
+        if let position, position >= 1, position <= item.options.count,
+           liveArtifact.follow(option: item.options[position - 1]) {
+            figureShown = position
         } else {
+            figureShown = nil
             followDecision(decisionFocus)
         }
     }
