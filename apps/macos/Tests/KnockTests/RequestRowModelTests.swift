@@ -58,6 +58,13 @@ struct RequestRowModelTests {
         #expect(ProjectName.display(project: "Syllotips launch email") == "Syllotips launch email")
     }
 
+    @Test func repoLocationShowsAsItsLastFolderAlsoWithSpaces() {
+        #expect(ProjectName.display(project: "/Users/jane/My App") == "My App")
+        #expect(ProjectName.display(project: "/Users/jane/code/waggle") == "Waggle")
+        #expect(ProjectName.display(project: "/Users/jane/My App/") == "My App")
+        #expect(ProjectName.display(project: "Syllotips launch email") == "Syllotips launch email")
+    }
+
     @Test func folderNameIsReadable() {
         #expect(ProjectName.display(project: "fragrant-hospital-fc8f1973") == "Fragrant hospital")
         #expect(ProjectName.display(project: "pricing-page") == "Pricing page")

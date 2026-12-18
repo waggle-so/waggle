@@ -148,7 +148,10 @@ struct OneProjectPerRepoRenderTests {
         .background(Theme.Colors.win)
         try draw("working-list-three-sessions", list, width: 360, height: 40 + CGFloat(rows.count) * 56, folder: folder)
         let project = try #require(all.first?.project)
-        let page = ProjectPageView(project: project, client: client, now: now, onBack: {}, onOpenCase: { _ in })
+        // The model loads first: the offscreen window never runs the view's own `.task`.
+        let model = ProjectPageModel(project: project, client: client)
+        await model.load()
+        let page = ProjectPageView(model: model, now: now, onBack: {}, onOpenCase: { _ in })
         try draw("project-page-two-worktrees", page, width: 1100, height: 560, folder: folder)
         print("WAG-437 render: \(rows.count) rows, project \(project)")
     }

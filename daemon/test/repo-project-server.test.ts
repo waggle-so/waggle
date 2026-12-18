@@ -27,7 +27,7 @@ function setup() {
   const bus = new EventBus();
   const store = new Store(new Database(join(home, "knock.db")), home, bus);
   servers.push(startRpcServer({ socketPath: join(home, "knock.sock"), store, bus, version: "0.1.0" }));
-  return { home, store };
+  return { home, store, bus };
 }
 
 const ask = (title: string, extra: Record<string, unknown> = {}) => ({
@@ -170,5 +170,63 @@ describe("one project per repo", () => {
     const c = (await a.client.call("case.create", ask("Old shim?"))) as { id: string };
     expect(store.getCase(c.id)!.case.project).toBe("old-shim");
     a.client.close();
+  });
+
+  test("AC7: a move sends session.state_changed, the event the app already reads", async () => {
+    const { home, store, bus } = setup();
+    const old = store.createTask({ name: "old", project: "WAG-1" });
+    store.createSession(old.id, { id: "sold", cwd: "/code/wt/WAG-1", branch: null, pid: 1 });
+    const seen: string[] = [];
+    bus.subscribe((e) => seen.push(e.type));
+    const s = await session(home, "sa", "/code/waggle", REPO);
+    expect(seen).toContain("session.state_changed");
+    // A hello that moves nothing sends none.
+    seen.length = 0;
+    const again = await session(home, "sb", "/code/wt/WAG-2", REPO);
+    expect(seen).not.toContain("session.state_changed");
+    s.client.close();
+    again.client.close();
+  });
+
+  test("AC8: a session that first said hello with no repo gets its project on a later hello", async () => {
+    const { home, store, bus } = setup();
+    const first = await session(home, "slow", "/code/wt/WAG-1", null);
+    const id = first.result.task_id;
+    expect(store.db.query(`SELECT project FROM tasks WHERE id = ?`).get(id)).toEqual({ project: "WAG-1" });
+    // Another session of the repo already said hello: the worktree list is known and does not change.
+    const other = await session(home, "fast", "/code/waggle", REPO);
+    expect(store.db.query(`SELECT project FROM tasks WHERE id = ?`).get(id)).toEqual({ project: "/code/waggle" });
+    // Now the slow one: the first hello had nothing, the repo is known already, its own task still moves.
+    const t2 = await session(home, "slow2", "/code/wt/WAG-2", null);
+    const events: string[] = [];
+    bus.subscribe((e) => events.push(e.type));
+    const again = await session(home, "slow2", "/code/wt/WAG-2", REPO);
+    expect(store.db.query(`SELECT project, folder_project FROM tasks WHERE id = ?`).get(t2.result.task_id)).toEqual({
+      project: "/code/waggle",
+      folder_project: "WAG-2",
+    });
+    expect(events).toContain("session.state_changed");
+    for (const c of [first, other, t2, again]) c.client.close();
+  });
+
+  test("session.folders takes answers with real paths: a link to a worktree moves, a link elsewhere does not", async () => {
+    const { home, store } = setup();
+    const viaLink = store.createTask({ name: "a", project: "wt-link" });
+    store.createSession(viaLink.id, { id: "s1", cwd: "/links/wt-link", branch: null, pid: 1 });
+    const elsewhere = store.createTask({ name: "b", project: "other" });
+    store.createSession(elsewhere.id, { id: "s2", cwd: "/links/other", branch: null, pid: 1 });
+    const first = await session(home, "sa", "/code/waggle", REPO);
+    expect([...(first.result.check_folders ?? [])].sort()).toEqual(["/links/other", "/links/wt-link"]);
+    const reply = (await first.client.call("session.folders", {
+      repo_root: "/code/waggle",
+      answers: [
+        { path: "/links/wt-link", real: "/code/wt/WAG-1", gone: false },
+        { path: "/links/other", real: "/code/someone-else", gone: false },
+      ],
+    })) as { moved: number; check?: string[] };
+    expect(reply).toEqual({ moved: 1 });
+    expect(store.db.query(`SELECT project FROM tasks WHERE id = ?`).get(viaLink.id)).toEqual({ project: "/code/waggle" });
+    expect(store.db.query(`SELECT project FROM tasks WHERE id = ?`).get(elsewhere.id)).toEqual({ project: "other" });
+    first.client.close();
   });
 });

@@ -620,12 +620,26 @@ export const SessionHelloResult = z.object({
 export type SessionHelloResult = z.infer<typeof SessionHelloResult>;
 
 // session.folders (WAG-437): the shim answers `check_folders`. `gone` holds the folders that do not exist.
+// `answers` is one entry per folder the shim looked at: its real path, if it is gone, if the shim did not look
+// (C11), and if a folder of another repo sits beside it. `gone` is the older, shorter form.
+export const FolderAnswerSchema = z.object({
+  path: z.string().min(1).max(4096),
+  real: z.string().min(1).max(4096),
+  gone: z.boolean(),
+  skipped: z.boolean().optional(),
+  foreign: z.boolean().optional(),
+});
 export const SessionFoldersParams = z.object({
   repo_root: z.string().min(1).max(4096),
-  gone: z.array(z.string().min(1).max(4096)).max(500),
+  gone: z.array(z.string().min(1).max(4096)).max(500).optional(),
+  answers: z.array(FolderAnswerSchema).max(500).optional(),
 });
 export type SessionFoldersParams = z.infer<typeof SessionFoldersParams>;
-export const SessionFoldersResult = z.object({ moved: z.number().int().nonnegative() });
+// `check` holds the folders still to look at, when the daemon has more than one answer round of them.
+export const SessionFoldersResult = z.object({
+  moved: z.number().int().nonnegative(),
+  check: z.array(z.string()).optional(),
+});
 export type SessionFoldersResult = z.infer<typeof SessionFoldersResult>;
 
 // case.create mirrors waggle_ask and returns the created case. When the ask

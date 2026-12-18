@@ -40,7 +40,7 @@ import { reachModeNote } from "../guide/asks";
 import { AskReach } from "../protocol/rpc";
 import type { SessionChanges } from "../protocol";
 import { gitBranch, gitRoot, pidAlive } from "../sessions";
-import { foldersGone, gitRepo, type RepoLocation } from "../sessions/repo";
+import { answerFolders, gitRepo, resolveRepo, type RepoLocation } from "../sessions/repo";
 import { gitFootprint } from "../sessions/footprint";
 import { DaemonClient, DaemonConnectionError, DaemonRpcError, DaemonTimeoutError } from "./client";
 import { commentNudgeText, nudgeIntervalMs, nudgeText, postNudge, probeFor, resolveNudgeSupport, type NudgeSupport } from "./nudge";
@@ -89,8 +89,11 @@ interface ShimState {
   // first hello waits for it; a slow git gives null and the folder name stays the project (C4, C10).
   repoLookup: Promise<RepoLocation | null>;
   repo: RepoLocation | null | undefined;
-  // The folders the daemon asked about were checked already in this process.
-  foldersChecked: boolean;
+  // The folders the daemon asked about were answered already in this process.
+  foldersAnswered: Set<string>;
+  // AC8: a failed or slow first lookup is tried again on later hellos (a few times).
+  repoRetries: number;
+  repoRetrying: boolean;
   parentPid: number;
   // HAIL-76: whether this session can be nudged, and the inbox socket and token
   // (the token stays in this process).
@@ -188,9 +191,11 @@ export function runMcp(): Promise<number> {
     cwd,
     branch,
     gitRoot: gitRootPath,
-    repoLookup: gitRootPath === null ? Promise.resolve(null) : gitRepo(cwd, gitRootPath),
+    repoLookup: gitRootPath === null ? Promise.resolve(null) : lookupRepo(cwd, gitRootPath),
     repo: undefined,
-    foldersChecked: false,
+    foldersAnswered: new Set(),
+    repoRetries: 0,
+    repoRetrying: false,
     parentPid,
     nudge: resolveNudgeSupport(parentPid, process.env, probeFor(process.env)),
     lastNudgeAt: new Map(),
@@ -933,25 +938,60 @@ async function doPrepare(state: ShimState, onDemand: boolean): Promise<void> {
   }
 }
 
+// WAG-437: the repo of cwd with every link followed: the hello sends real paths (two spellings of one folder
+// are one folder). Null when git failed or was too slow.
+async function lookupRepo(cwd: string, toplevel: string, timeoutMs?: number): Promise<RepoLocation | null> {
+  const repo = await gitRepo(cwd, toplevel, timeoutMs);
+  return repo === null ? null : resolveRepo(repo);
+}
+
+const MAX_REPO_RETRIES = 5;
+
+// AC8: git failed or was slow at the start. A keepalive hello tries again, in the background, so no ask waits
+// for it. The next hello carries the repo and the daemon moves the session's task into the project.
+function retryRepoLater(state: ShimState): void {
+  if (state.repo !== null || state.gitRoot === null || state.repoRetrying || state.repoRetries >= MAX_REPO_RETRIES) return;
+  state.repoRetrying = true;
+  state.repoRetries++;
+  void lookupRepo(state.cwd, state.gitRoot, 5000)
+    .then((repo) => {
+      if (repo) state.repo = repo;
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      state.repoRetrying = false;
+    });
+}
+
 async function sendHello(state: ShimState): Promise<unknown> {
   // HAIL-222: the first hello reads the footprint here; later hellos reuse the last read.
   if (state.changes === undefined) await refreshFootprint(state);
   if (state.repo === undefined) state.repo = await state.repoLookup;
+  else retryRepoLater(state);
   const result = await helloCall(state);
   void checkFolders(state, result);
   return result;
 }
 
-// WAG-437: the daemon names past work folders it cannot judge alone. The shim looks if they are gone, once, and
-// answers. A failure here changes nothing: the asks stay under their old folder name.
+// WAG-437: the daemon names past work folders it cannot place alone. The shim looks at the disk, follows the
+// links and answers with the real path, if it is gone, and if a folder of another repo sits beside it. The
+// daemon applies its rules on those answers. A failure here changes nothing: the asks stay where they are.
 async function checkFolders(state: ShimState, result: unknown): Promise<void> {
-  const folders = (result as { check_folders?: unknown } | null)?.check_folders;
-  if (state.foldersChecked || !state.repo || !Array.isArray(folders) || folders.length === 0) return;
-  state.foldersChecked = true;
+  const repo = state.repo;
+  if (!repo) return;
+  let folders = (result as { check_folders?: unknown } | null)?.check_folders;
   try {
-    const gone = foldersGone(folders.filter((f): f is string => typeof f === "string"));
-    if (gone.length === 0) return;
-    await state.client.call("session.folders", { repo_root: state.repo.root, gone }, 5000);
+    for (let round = 0; round < 10; round++) {
+      const todo = (Array.isArray(folders) ? folders : []).filter(
+        (f): f is string => typeof f === "string" && !state.foldersAnswered.has(f),
+      );
+      if (todo.length === 0) return;
+      for (const f of todo) state.foldersAnswered.add(f);
+      const reply = (await state.client.call("session.folders", { repo_root: repo.root, answers: answerFolders(todo, repo) }, 5000)) as {
+        check?: unknown;
+      } | null;
+      folders = reply?.check;
+    }
   } catch {
     // Best effort.
   }

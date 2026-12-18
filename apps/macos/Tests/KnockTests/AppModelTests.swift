@@ -1377,6 +1377,26 @@ struct AppModelTests {
         model.stop()
     }
 
+    /// WAG-437: past asks that move into a repo send `session.state_changed`. The app reads the sessions again,
+    /// so the Working list shows the new project with no restart.
+    @Test @MainActor func aSessionEventRereadsTheSessions() async throws {
+        let (model, server) = makeModel(socketPath: makeTempSocketPath())
+        try server.start()
+        defer { server.stop() }
+        let sessionCalls = LockedCounter()
+        let inner = server.onRequest
+        server.onRequest = { method, id, line in
+            if method == "sessions.list" { sessionCalls.increment() }
+            return inner?(method, id, line)
+        }
+        model.start()
+        try await waitUntil { model.needsYouCases.count == 2 }
+        let before = sessionCalls.value
+        server.pushEvent(Event(type: .sessionStateChanged, caseId: nil, replyId: nil, sessionId: "s_1", at: "2026-10-07T10:10:00.000Z"))
+        try await waitUntil { sessionCalls.value > before }
+        model.stop()
+    }
+
     /// HAIL-153: a burst of events is served by a few refreshes, not one per event, so the event
     /// that carries a new ask is not queued behind dozens of refreshes.
     @Test @MainActor func aBurstOfEventsRunsFewerRefreshesThanEvents() async throws {

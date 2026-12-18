@@ -82,17 +82,47 @@ function safeShared(k: Known, root: string, folder: string): boolean {
   return !k.roots.some((r) => under(r, shared));
 }
 
+// What the shim saw about one past folder (WAG-437 round 2). The shim reads the disk and follows the links; the
+// daemon only reads this answer. `path` is the folder as the old session spelled it. `real` is the real path:
+// when the folder is gone, its nearest existing parent resolved, plus the missing names. `skipped` means the
+// shim did not look (C11). `foreign` means a folder beside it on disk belongs to another repo.
+export interface FolderAnswer {
+  path: string;
+  real: string;
+  gone: boolean;
+  skipped?: boolean;
+  foreign?: boolean;
+}
+
+// C5 on real paths. A folder that exists moves only when its real path is a worktree of the repo (a link to
+// another repo is not). A folder that is gone moves by the second rule, on its real path, and only when the
+// shim saw no folder of another repo beside it.
+function placeByAnswer(k: Known, repo: string, listed: ReadonlySet<string>, a: FolderAnswer): boolean {
+  if (a.skipped) return false;
+  const real = clean(a.real);
+  if (listed.has(real)) return true;
+  return a.gone && a.foreign !== true && safeShared(k, repo, real);
+}
+
 export interface AdoptResult {
   moved: number;
   // Folders the shim must check. They pass every test except "is it gone".
   check: string[];
+  // Other past folders no worktree names. They may be a link to a worktree: the shim says where each one is.
+  resolve: string[];
 }
 
 const MAX_CHECK = 200;
 
 // A hello names a repo. One transaction: record its worktrees, then move its past asks. A second hello
 // finds nothing left to move and changes nothing.
-export function adoptRepo(db: Database, root: string, worktrees: string[], gone: ReadonlySet<string> = new Set()): AdoptResult {
+export function adoptRepo(
+  db: Database,
+  root: string,
+  worktrees: string[],
+  gone: ReadonlySet<string> = new Set(),
+  answers: ReadonlyMap<string, FolderAnswer> = new Map(),
+): AdoptResult {
   const repo = clean(root);
   const paths = [...new Set([repo, ...worktrees.map(clean)])];
   const now = new Date().toISOString();
@@ -111,12 +141,18 @@ export function adoptRepo(db: Database, root: string, worktrees: string[], gone:
     const k = known(db);
     const move: PastTask[] = [];
     const check = new Set<string>();
+    const resolve = new Set<string>();
     for (const t of pastTasks(db)) {
+      const answer = answers.get(t.folder);
       if (listed.has(t.folder)) {
         move.push(t);
+      } else if (answer) {
+        if (placeByAnswer(k, repo, listed, answer)) move.push(t);
       } else if (safeShared(k, repo, t.folder)) {
         if (gone.has(t.folder)) move.push(t);
         else check.add(t.folder);
+      } else {
+        resolve.add(t.folder);
       }
     }
     if (move.length > 0) {
@@ -124,7 +160,22 @@ export function adoptRepo(db: Database, root: string, worktrees: string[], gone:
       for (const t of move) set.run(repo, t.id);
       carryOver(db, repo, [...new Set(move.map((t) => t.project))]);
     }
-    return { moved: move.length, check: [...check].slice(0, MAX_CHECK) };
+    return { moved: move.length, check: [...check].slice(0, MAX_CHECK), resolve: [...resolve].slice(0, MAX_CHECK) };
+  })();
+}
+
+// A session that said hello with no repo (an old shim, or a git that was too slow) and later says it with one:
+// its own task moves at once. Its folder is in the repo, because git said so. True when the task moved.
+export function adoptSessionTask(db: Database, taskId: string, root: string): boolean {
+  const repo = clean(root);
+  const row = db
+    .query(`SELECT project FROM tasks WHERE id = ? AND owner_session_id IS NULL AND project NOT LIKE '/%'`)
+    .get(taskId) as { project: string } | null;
+  if (!row) return false;
+  return db.transaction(() => {
+    db.query(`UPDATE tasks SET folder_project = project, project = ? WHERE id = ?`).run(repo, taskId);
+    carryOver(db, repo, [row.project]);
+    return true;
   })();
 }
 

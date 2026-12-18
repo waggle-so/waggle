@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { Database } from "bun:sqlite";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -640,6 +640,67 @@ describe("waggle mcp", () => {
       folder_project: "WAG-8",
     });
   }, 20000);
+
+  test("a past folder reached through a link moves, and so does a link to the main checkout (WAG-437)", async () => {
+    const { home: tmpRoot, store } = setup();
+    const home = realpathSync(tmpRoot);
+    const repo = join(home, "waggle");
+    mkdirSync(repo, { recursive: true });
+    const g = (...a: string[]) => spawnSync("git", ["-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...a]);
+    g("init", "-q", "-b", "main");
+    writeFileSync(join(repo, "a.txt"), "a");
+    g("add", ".");
+    g("commit", "-q", "-m", "x");
+    mkdirSync(join(home, "paradev", "worktrees", "knock"), { recursive: true });
+    g("worktree", "add", "-q", "-b", "feat", join(home, "paradev", "worktrees", "knock", "live"));
+    symlinkSync(join(home, "paradev"), join(home, "superset"));
+    symlinkSync(repo, join(home, "knock"));
+    const mk = (name: string, cwd: string) => {
+      const t = store.createTask({ name, project: name });
+      store.createSession(t.id, { id: `sess-${name}`, cwd, branch: null, pid: 1 });
+      return t.id;
+    };
+    const viaLink = mk("frag", join(home, "superset", "worktrees", "knock", "frag"));
+    const mainLink = mk("knock", join(home, "knock"));
+    const a = await startShim(tmpRoot, "sess-main", repo, { KNOCK_ASK_WAIT_MS: "300" });
+    await a.client.callTool({ name: "waggle_ask", arguments: question });
+    const projectOf = (id: string) => (store.db.query(`SELECT project FROM tasks WHERE id = ?`).get(id) as { project: string }).project;
+    await waitFor(() => projectOf(viaLink) !== "frag" && projectOf(mainLink) !== "knock");
+    expect(projectOf(viaLink)).toBe(repo);
+    expect(projectOf(mainLink)).toBe(repo);
+  }, 20000);
+
+  test("a git that was too slow at the start: a later hello brings the project (WAG-437)", async () => {
+    const { home: tmpRoot, store } = setup();
+    const home = realpathSync(tmpRoot);
+    const repo = join(home, "waggle");
+    mkdirSync(repo, { recursive: true });
+    const g = (...a: string[]) => spawnSync("git", ["-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...a]);
+    g("init", "-q", "-b", "main");
+    writeFileSync(join(repo, "a.txt"), "a");
+    g("add", ".");
+    g("commit", "-q", "-m", "x");
+    // A git that sleeps on its first `worktree list`, past the limit of the shim, and works after that.
+    const realGit = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
+    const bin = join(home, "bin");
+    mkdirSync(bin, { recursive: true });
+    const flag = join(home, "slow-once");
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/bash\nif [[ "$*" == *"worktree list"* && ! -f "${flag}" ]]; then touch "${flag}"; sleep 4; fi\nexec "${realGit}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const a = await startShim(tmpRoot, "sess-slow", repo, {
+      KNOCK_ASK_WAIT_MS: "300",
+      KNOCK_SHIM_KEEPALIVE_MS: "300",
+      PATH: `${bin}:${process.env.PATH}`,
+    });
+    const id = extractCaseId(textOf(await a.client.callTool({ name: "waggle_ask", arguments: question })));
+    // The ask did not wait for git: the folder name is the project at first.
+    expect(store.getCase(id)!.case.project).toBe("waggle");
+    await waitFor(() => store.getCase(id)!.case.project === repo, 15000);
+    expect(store.getCase(id)!.case.project).toBe(repo);
+  }, 30000);
 
   test("a validation failure names the missing field and creates no case", async () => {
     const { home, cwd, store } = setup();

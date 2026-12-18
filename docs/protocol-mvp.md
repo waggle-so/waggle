@@ -2785,10 +2785,33 @@ the topic as the text.
   worktrees belong to this one repo, at least one is beside it, and no main checkout of any repo is inside the
   shared folder, directly or deeper. Tasks of topics (`owner_session_id` set) and of sessions with `no_git` do not
   move. A prefix match is never used: `/a/repo-2` is not in `/a/repo`.
-- The daemon cannot know that a folder is gone (AC5). `session.hello` returns `check_folders`: the folders that
-  pass every test of rule (2) except "is it gone" (at most 200). The shim checks each with one `stat` and answers
-  once per process with `session.folders { repo_root, gone[] }`, result `{ moved }`. The daemon runs the same
-  rule again with that fact. No answer means no move. A shim never sends a folder name to anyone else (C11).
+- Links (WAG-437 round 2). Two spellings of one folder are one folder (`~/.superset` is a link to `~/.paradev`).
+  The shim follows every link, never the daemon. The `repo.root` and `repo.worktrees` of `session.hello` are real
+  paths. A path that is gone resolves by its nearest existing parent, plus the missing names.
+- The daemon cannot read the disk (AC5). `session.hello` returns `check_folders` (at most 200): past work folders it
+  cannot place. They are the folders that pass every test of rule (2) except "is it gone", and every other past folder
+  that no listed worktree names (it may be a link). The shim answers with
+  `session.folders { repo_root, answers[] }`. Each answer is `{ path, real, gone, skipped?, foreign? }`: the folder as
+  the old session spelled it, its real path, if it is gone, if the shim did not look (C11), and if a folder beside it
+  on disk holds a checkout of another repo, or one the shim cannot place. The result is `{ moved, check? }`: `check` is
+  the next batch, and the shim repeats up to 10 rounds. The old `{ repo_root, gone[] }` form still works.
+- The daemon applies C5 on the real path. A folder that exists moves only when its real path is a listed worktree
+  (a link to another repo does not move, nor does an existing folder that is no worktree). A folder that is gone moves
+  by rule (2) on its real path, unless `foreign`. A `skipped` folder never moves. No answer means no move. Answers
+  are kept in memory for 6 hours, for each repo and spelling.
+- C11 filter, one function (`mayLook` in `daemon/src/sessions/repo.ts`): the shim never looks at a folder inside
+  `~/Desktop`, `~/Documents` or `~/Downloads`, unless the repo of the session is inside that same one. A link is
+  followed one name at a time, so a link to such a folder is refused before it is read.
+- Order of hellos (AC9). Two repos can keep worktrees in one shared folder. The `foreign` fact closes the hole where
+  the first repo to connect would take the asks of a gone folder: the shim lists the folders beside it and reads the
+  `.git` of each one level down.
+- A session whose first hello had no `repo` (git was slow or failed) tries git again on its next keepalive hellos
+  (up to 5 times, 5 s limit each, in the background, so no ask waits). A later hello with `repo` moves the task of
+  that session into the project at once, also when the worktree list did not change.
+- When a hello or `session.folders` moves asks, the daemon emits `session.state_changed` (an event that exists). The
+  app reads the sessions and the case lists again, so the Working list shows the new project with no restart.
+- A project text that starts with `/` always shows as its last folder, also with spaces (`/Users/jane/My App` shows
+  `My App`): `workName` in the daemon and `ProjectName.display` in the app.
 - Themes and the "Also write to docs/decisions/" switch of the old names are copied to the repo, once, when the repo
   has none (the first old name that has some). The old name keeps its own.
 - `sessions.list`, `cases.list` and `case.get` carry the project text as before: a path for a repo. `project.get`,

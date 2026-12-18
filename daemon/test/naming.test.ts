@@ -10,6 +10,12 @@ describe("workName", () => {
   test("a fleet worktree reads as its id, with no branch", () => {
     expect(workName("HAIL-224")).toBe("HAIL 224");
   });
+  test("a repo location always shows as its last folder, also with spaces (WAG-437)", () => {
+    expect(workName("/Users/jane/My App")).toBe("My App");
+    expect(workName("/Users/jane/code/waggle")).toBe("Waggle");
+    expect(workName("/Users/jane/My App/")).toBe("My App");
+    expect(workName("/work/fragrant-hospital-fc8f1973")).toBe("Fragrant hospital");
+  });
   test("a topic shows as written", () => {
     expect(workName("Syllotips launch email")).toBe("Syllotips launch email");
   });

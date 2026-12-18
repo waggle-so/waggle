@@ -85,7 +85,8 @@ enum ProjectName {
     /// topic: it shows as the agent wrote it. A folder name is cleaned.
     static func display(project: String) -> String {
         let trimmed = project.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.contains(where: \.isWhitespace) { return trimmed }
+        // A repo is its full location (WAG-437): it always shows as its last folder, spaces or not.
+        if !trimmed.hasPrefix("/"), trimmed.contains(where: \.isWhitespace) { return trimmed }
         return readable(folder: trimmed)
     }
 

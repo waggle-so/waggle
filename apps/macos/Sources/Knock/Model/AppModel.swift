@@ -704,6 +704,9 @@ final class AppModel: ObservableObject {
         // WAG-258: a session that ended or came back changes the "Session closed" mark of its cases. The
         // batch is one list read, never a read per case.
         let sessionChanged = events.contains { $0.type == .sessionStateChanged }
+        // WAG-437: past asks that moved into a repo send this event too. The project of each session and each ask
+        // is read again, so the Working list and the queue show the new project at once, with no restart.
+        if sessionChanged { await refreshSessions() }
         guard !caseEvents.isEmpty else {
             if sessionChanged { await reconcileCases() }
             return
