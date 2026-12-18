@@ -1,4 +1,6 @@
 import Foundation
+import AppKit
+import SwiftUI
 import Testing
 @testable import Knock
 
@@ -95,5 +97,59 @@ struct OneProjectPerRepoTests {
         let rows = SidebarSections.workingRows(overview, firstJob: job, now: now)
         #expect(rows.count == 1)
         #expect(rows[0].isFirstJob)
+    }
+}
+
+/// Evidence only: `KNOCK_RENDER_DIR=<folder> KNOCK_HOME=<test home> swift test --filter OneProjectPerRepoRenderTests` draws
+/// the Working list and the project page from a running test daemon. Without KNOCK_RENDER_DIR each test does nothing.
+@MainActor
+@Suite(.serialized)
+struct OneProjectPerRepoRenderTests {
+    private var folder: URL? {
+        ProcessInfo.processInfo.environment["KNOCK_RENDER_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
+    private func draw<V: View>(_ name: String, _ view: V, width: CGFloat, height: CGFloat, folder: URL) throws {
+        FontRegistration.registerBundledFonts()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let host = NSHostingView(rootView: view.frame(width: width, height: height))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        for _ in 0..<30 {
+            host.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try #require(rep.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent("\(name).png"))
+        window.orderOut(nil)
+    }
+
+    @Test func workingListAndProjectPage() async throws {
+        guard let folder else { return }
+        let client = KnockClient(socketPath: KnockClient.defaultSocketPath())
+        await client.start()
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        let sessions = try await client.sessionsList()
+        let all = try await client.casesList()
+        let waiting = all.filter { $0.status == .waitingOnAgent }
+        let now = Date()
+        let overview = HomeCards.build(allCases: all, activeCases: all, sessions: sessions, now: now)
+        let rows = SidebarSections.workingRows(overview, held: waiting, now: now)
+        let list = VStack(spacing: 0) {
+            SidebarFoldHeader(label: "Working", count: rows.count, isOpen: true) {}
+            ForEach(rows) { row in
+                SidebarItemRow(dot: Theme.Colors.ds, pulses: false, title: row.name, meta: row.meta, isSelected: false) {}
+            }
+        }
+        .background(Theme.Colors.win)
+        try draw("working-list-three-sessions", list, width: 360, height: 40 + CGFloat(rows.count) * 56, folder: folder)
+        let project = try #require(all.first?.project)
+        let page = ProjectPageView(project: project, client: client, now: now, onBack: {}, onOpenCase: { _ in })
+        try draw("project-page-two-worktrees", page, width: 1100, height: 560, folder: folder)
+        print("WAG-437 render: \(rows.count) rows, project \(project)")
     }
 }

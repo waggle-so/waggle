@@ -170,7 +170,7 @@ struct SidebarFoldHeader: View {
 }
 
 /// A Working or In planning row in the `.row` look; the title in 500 ink as the case map's working row.
-private struct SidebarItemRow: View {
+struct SidebarItemRow: View {
     let dot: Color
     let pulses: Bool
     let title: String
