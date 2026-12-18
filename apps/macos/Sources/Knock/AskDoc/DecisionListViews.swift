@@ -44,6 +44,14 @@ struct DecisionListView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: doc.openRevision) { _, _ in scrollOpenRowIntoView() }
+        // WAG-436: full size opened from a lower row builds this list again with that row already open. The column
+        // starts at its top, so the open row is scrolled into view, as the case pane does when a row opens.
+        .onAppear { if Self.rowToShowOnAppear(doc) != nil { scrollOpenRowIntoView() } }
+    }
+
+    /// The scroll id of the row that is open when the list appears, or `nil` when no row is open.
+    static func rowToShowOnAppear(_ doc: QuestionsDocModel) -> String? {
+        doc.openQuestion.map(rowId)
     }
 
     /// A person opened a row. The new height does not exist until the rows have laid out again (the old row closes,
