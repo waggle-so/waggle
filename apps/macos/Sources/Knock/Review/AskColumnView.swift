@@ -56,12 +56,16 @@ struct AskColumnView: View {
     var askDoc: AskDocController? = nil
     /// The sharing state of the case (WAG-387). The team's comments show when there are any.
     var shared: SharingModel? = nil
+    /// WAG-436: does the decision stand? One state for an ask with one decision, one for each of an ask with several.
+    var standing: Standing? = nil
+    var itemStandings: [String: Standing] = [:]
 
     /// The need, the revision thread, the questions and the pick of the round (folded under a message-only update, WAG-337).
     @ViewBuilder
     private var roundBody: some View {
         // "Why you" always closes the need box (C3, spec section 3); a returned revision adds the agent's message under it.
         VStack(alignment: .leading, spacing: Theme.AskDoc.Column.needGap) {
+            if let standing { StandingCard(standing: standing) { onOpenCase($0) } }
             NeedCalloutView(
                 need: knockCase.displayNeed(planRounds: planRounds),
                 why: knockCase.currentWhy,
@@ -74,7 +78,7 @@ struct AskColumnView: View {
 
             // An ask with questions: the list of decisions, as in the case pane (WAG-305, WAG-435).
             if let askDoc, askDoc.doc != nil, AskPanelLayout.showsQuestions(knockCase) {
-                AskColumnQuestionsBody(knockCase: knockCase, askDoc: askDoc, sendFlow: sendFlow)
+                AskColumnQuestionsBody(knockCase: knockCase, askDoc: askDoc, sendFlow: sendFlow, standings: itemStandings, onOpenCase: onOpenCase)
             }
 
             if let instruction = knockCase.roundHeading?.instruction {
@@ -86,6 +90,7 @@ struct AskColumnView: View {
             if showsOptionsInColumn {
                 optionsCard(part: .optionsOnly)
             }
+            if let standing { StandingHistoryView(standing: standing, caseId: knockCase.id) { onOpenCase($0) } }
             SourcesButtonSlot()
         }
         .coachMarkAnchor(.options)

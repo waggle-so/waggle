@@ -72,6 +72,12 @@ enum ProjectPageLogic {
         showAll ? decisions : decisions.filter { $0.standing == .stands }
     }
 
+    /// The question as the small line over the pick, only when it differs from the pick.
+    static func smallQuestion(question: String, pick: String) -> String? {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty || q == pick.trimmingCharacters(in: .whitespacesAndNewlines) ? nil : q
+    }
+
     static let standsFilter = "Stands"
     static let everythingFilter = "Everything"
 

@@ -1691,17 +1691,22 @@ struct CaseDetail: Codable, Equatable, Sendable {
     var rounds: [Round]? = nil
     /// Does the decision still stand? (WAG-436) `nil` for a case with no decision, and from an older daemon.
     var standing: Standing? = nil
+    /// An ask with several decisions: the state of each answered decision, by item id. Then `standing` is `nil`.
+    var itemStandings: [String: Standing]? = nil
 
     private enum CodingKeys: String, CodingKey {
         case `case`, task, messages, revisions, comments, replies, rounds, standing
+        case itemStandings = "item_standings"
         case planRounds = "plan_rounds"
     }
 
     init(
         case: Case, task: KnockTask, messages: [Message], revisions: [Revision], comments: [Comment],
-        replies: [Reply], planRounds: [PlanRound]? = nil, rounds: [Round]? = nil, standing: Standing? = nil
+        replies: [Reply], planRounds: [PlanRound]? = nil, rounds: [Round]? = nil, standing: Standing? = nil,
+        itemStandings: [String: Standing]? = nil
     ) {
         self.standing = standing
+        self.itemStandings = itemStandings
         self.rounds = rounds
         self.case = `case`
         self.task = task
@@ -1723,6 +1728,7 @@ struct CaseDetail: Codable, Equatable, Sendable {
         planRounds = (try? c.decodeIfPresent([PlanRound].self, forKey: .planRounds)) ?? nil
         rounds = (try? c.decodeIfPresent([Round].self, forKey: .rounds)) ?? nil
         standing = (try? c.decodeIfPresent(Standing.self, forKey: .standing)) ?? nil
+        itemStandings = (try? c.decodeIfPresent([String: Standing].self, forKey: .itemStandings)) ?? nil
     }
 }
 

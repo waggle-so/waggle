@@ -213,13 +213,20 @@ private struct DecisionRecordRow: View {
             if earlierOpen {
                 ForEach(decision.earlier) { ref in
                     Button { onOpenCase(ref.caseId) } label: {
-                        Text("\(ref.title) · \(StandingCopy.day(ref.decidedAt) ?? "")")
-                            .font(.custom(Theme.FontFamily.sans, size: 13))
-                            .foregroundColor(Theme.Colors.ink3)
-                            .strikethrough(true, color: Theme.Colors.ink3)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(AgentMarkdown.plainText(ref.mainText)) · \(StandingCopy.day(ref.decidedAt) ?? "")")
+                                .font(.custom(Theme.FontFamily.sans, size: 13))
+                                .foregroundColor(Theme.Colors.ink3)
+                                .strikethrough(true, color: Theme.Colors.ink3)
+                            if let small = ref.smallLine {
+                                Text(AgentMarkdown.plainText(small))
+                                    .font(.custom(Theme.FontFamily.sans, size: 12))
+                                    .foregroundColor(Theme.Colors.ink3)
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).pointerCursor()
                 }
@@ -237,20 +244,18 @@ private struct DecisionRecordRow: View {
                     .foregroundColor(Theme.AskDoc.Colors.quiet)
                     .frame(width: 86, alignment: .leading)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(AgentMarkdown.plainText(decision.question))
-                        .font(.custom(Theme.FontFamily.sans, size: 14).weight(.semibold))
-                        .foregroundColor(Theme.Colors.ink)
-                        .multilineTextAlignment(.leading)
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(Theme.Colors.ok)
-                        Text(AgentMarkdown.plainText(decision.pick))
-                            .font(.custom(Theme.FontFamily.sans, size: 13).weight(.medium))
-                            .foregroundColor(decision.standing == .replaced ? Theme.Colors.ink3 : Theme.Colors.ink)
-                            .strikethrough(decision.standing == .replaced, color: Theme.Colors.ink3)
+                    if let small = ProjectPageLogic.smallQuestion(question: decision.question, pick: decision.pick) {
+                        Text(AgentMarkdown.plainText(small))
+                            .font(.custom(Theme.FontFamily.sans, size: 13))
+                            .foregroundColor(Theme.Colors.ink3)
                             .multilineTextAlignment(.leading)
+                            .accessibilityIdentifier("decision-question")
                     }
+                    Text(AgentMarkdown.plainText(decision.pick))
+                        .font(.custom(Theme.FontFamily.sans, size: 15).weight(.semibold))
+                        .foregroundColor(decision.standing == .replaced ? Theme.Colors.ink3 : Theme.Colors.ink)
+                        .strikethrough(decision.standing == .replaced, color: Theme.Colors.ink3)
+                        .multilineTextAlignment(.leading)
                     if !decision.why.isEmpty {
                         Text(AgentMarkdown.plainText(decision.why))
                             .font(.custom(Theme.FontFamily.sans, size: 12.5))

@@ -10,6 +10,9 @@ struct DecisionListView: View {
     /// The answer is locked or in flight: the rows only show.
     /// The title of the ask. A group with this same title shows no heading (it would repeat the page title).
     var caseTitle: String?
+    /// WAG-436: the state of each answered decision, by item id. The daemon works it out.
+    var standings: [String: Standing] = [:]
+    var onOpenCase: (String) -> Void = { _ in }
     var isLocked = false
     /// The figure of the open row (`stacked`: above the options, short). `nil` shows no artifact in rows.
     var artifactBox: ((_ stacked: Bool) -> AnyView)?
@@ -34,6 +37,7 @@ struct DecisionListView: View {
                     if let heading = groupHeadings[question.id] { groupHeading(heading, isFirst: index == 0) }
                     DecisionRowView(
                         index: index, question: question, doc: $doc, composer: composer,
+                        standing: standings[question.id], onOpenCase: onOpenCase,
                         thumb: showsArtifacts ? rowArtifacts.thumbs[question.id] : nil,
                         isLocked: isLocked, artifactBox: showsArtifacts ? artifactBox : nil,
                         onAskForDetail: onAskForDetail, onAskForDetailFormat: onAskForDetailFormat,
@@ -136,6 +140,8 @@ private struct DecisionRowView: View {
     let question: Question
     @Binding var doc: QuestionsDocModel
     @ObservedObject var composer: ComposerViewModel
+    let standing: Standing?
+    let onOpenCase: (String) -> Void
     let thumb: RowArtifactsModel.Thumb?
     let isLocked: Bool
     let artifactBox: ((_ stacked: Bool) -> AnyView)?
@@ -155,6 +161,10 @@ private struct DecisionRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if let standing, standing.state == .replaced {
+                StandingRowMark(standing: standing, onOpenCase: onOpenCase)
+                    .padding(EdgeInsets(top: 0, leading: 48, bottom: 12, trailing: 14))
+            }
             if isOpen { openContent }
         }
         .background(Theme.Colors.win)
@@ -292,6 +302,7 @@ private struct DecisionRowView: View {
                     .frame(height: 22)
                     .background(Capsule().fill(Theme.Colors.side))
             }
+            if standing?.state == .stands, isDecided { StandingRowStands() }
         }
     }
 

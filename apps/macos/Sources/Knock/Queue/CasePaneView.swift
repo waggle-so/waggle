@@ -910,12 +910,6 @@ struct CasePaneDetailView: View {
                         onOpenProject: { model.openProjectPage(detail.task.project) })
                         .padding(.bottom, Theme.AskDoc.Chrome.eyebrowGap)
                 }
-                // WAG-436: an answered decision says if it still stands, and links to what replaced it.
-                if let standing = detail.standing {
-                    StandingCard(standing: standing, caseId: detail.case.id) { id in
-                        Task { await model.open(caseId: id, source: .queue) }
-                    }
-                }
                 // The mockup's order: the latest agent message (`.latest`), the follow-up line (`.fu`), the status,
                 // the plan track (`.track`); each keeps its own gap under it.
                 if !isClosed {
@@ -926,7 +920,8 @@ struct CasePaneDetailView: View {
                         ReplyOnTopCard(reply: replyCard, runtime: thread?.runtimeName ?? "Agent")
                             .padding(.bottom, 12)
                     }
-                    statusContextLine
+                    // WAG-436: on a decision with a mark card, the title comes first and the status line follows the card.
+                    if detail.standing == nil { statusContextLine }
                 }
                 scrollSections
             }
@@ -995,6 +990,12 @@ struct CasePaneDetailView: View {
                 // The options, once, in the column above the answer box (C1, C3): they scroll with the page, so
                 // the pinned bottom holds only the answer box and the send row.
                 if !isClosed, showsOptionsInColumn, !optionsFoldUnderNote { optionsInColumn }
+                // WAG-436: "How it got here" comes after the pick and what supports it, not before the title.
+                if let standing = detail.standing {
+                    StandingHistoryView(standing: standing, caseId: detail.case.id) { id in
+                        Task { await model.open(caseId: id, source: .queue) }
+                    }
+                }
                 // The team's comments are in the Comments tab; one line here opens it (WAG-397, as full size).
                 TeamCountLine(model: sharing) { selectTab(.comments) }
                 // A typed answer with no options shows here, where the options would be.
@@ -1035,6 +1036,12 @@ struct CasePaneDetailView: View {
         VStack(alignment: .leading, spacing: Theme.AskDoc.Column.titleGap) {
             AskTitleView(heading: detail.case.roundHeading, title: detail.case.title, width: headerWidth)
                 .coachMarkAnchor(.round)
+
+            // WAG-436: the mark card sits right under the title: the mark, the pick, "You wrote", the link.
+            if let standing = detail.standing {
+                StandingCard(standing: standing) { id in Task { await model.open(caseId: id, source: .queue) } }
+                if !isClosed { statusContextLine }
+            }
 
             // The stage sits in the context line; a "Section n of N:" the stage says is dropped from the need (WAG-294).
             NeedCalloutView(
@@ -1085,6 +1092,8 @@ struct CasePaneDetailView: View {
             DecisionListView(
                 doc: binding, composer: sendFlow.composer, rowArtifacts: rowArtifacts,
                 caseTitle: detail.case.title,
+                standings: detail.itemStandings ?? [:],
+                onOpenCase: { id in Task { await model.open(caseId: id, source: .queue) } },
                 isLocked: isAnswerDisplayLocked || sendFlow.deliveryState.state != .idle,
                 artifactBox: detail.case.hasArtifact ? { stacked in AnyView(rowArtifactBox(stacked: stacked)) } : nil,
                 onAskForDetail: { sendFlow.askForMoreDetail(about: $0) },

@@ -477,7 +477,9 @@ struct ReviewWorkspaceView: View {
                 sentCard: sentCard,
                 earlierAsks: earlierAsks,
                 askDoc: askDoc,
-                shared: sharing
+                shared: sharing,
+                standing: detail.standing,
+                itemStandings: detail.itemStandings ?? [:]
         )
     }
 

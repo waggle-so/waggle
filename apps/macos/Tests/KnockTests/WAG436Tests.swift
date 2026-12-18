@@ -87,4 +87,54 @@ struct WAG436Tests {
         doc.toggleOpen(doc.questions[3])
         #expect(DecisionListView.rowToShowOnAppear(doc) == nil)
     }
+
+    // MARK: Round 2: many decisions, the pick as main text
+
+    @Test func aRefCarriesThePickAndTheQuestionIsTheSmallLine() throws {
+        let json = """
+        {"case_id":"c1","item_id":"layout","title":"Which layout?","pick":"Compact","decided_at":"2026-11-08T10:00:00.000Z"}
+        """
+        let r = try JSONDecoder().decode(DecisionRef.self, from: Data(json.utf8))
+        #expect(r.mainText == "Compact" && r.smallLine == "Which layout?" && r.id == "c1#layout")
+        let old = DecisionRef(caseId: "c1", title: "Old?", decidedAt: "x")
+        #expect(old.mainText == "Old?" && old.smallLine == nil && old.id == "c1")
+        let same = DecisionRef(caseId: "c1", title: "Compact", pick: "Compact", decidedAt: "x")
+        #expect(same.smallLine == nil)
+    }
+
+    @Test func eachDecisionOfAnAskIsOneLogRowWithAnUniqueId() throws {
+        let json = """
+        {"items":[
+          {"id":"c1#a","case_id":"c1","item_id":"a","ask_title":"Ask","question":"QA?","decided_at":"2026-12-11T09:00:00.000Z","pick":"A","why":"","option_count":2,"artifact_kind":null},
+          {"id":"c1#b","case_id":"c1","item_id":"b","ask_title":"Ask","question":"QB?","decided_at":"2026-12-11T09:00:00.000Z","pick":"B","why":"","option_count":2,"artifact_kind":null}],"total":2}
+        """
+        struct Result: Decodable { let items: [ProjectDecision]; let total: Int }
+        let result = try JSONDecoder().decode(Result.self, from: Data(json.utf8))
+        #expect(Set(result.items.map(\.id)).count == 2)
+        #expect(result.items.map(\.itemId) == ["a", "b"])
+        #expect(result.items.allSatisfy { $0.caseId == "c1" })
+    }
+
+    @Test func aCaseDetailReadsTheStateOfEachDecision() throws {
+        let json = """
+        {"layout":{"state":"replaced","pick":"Compact","note":"Dense","decided_at":"2026-11-08T09:00:00Z",
+                   "replaced_by":{"case_id":"c2","title":"Again?","pick":"Detailed","decided_at":"2026-12-11T09:00:00Z"},"replaced":null,"history":[]},
+         "tags":{"state":"stands","pick":"Bug","note":"  ","decided_at":"2026-11-08T09:00:00Z","replaced_by":null,"replaced":null,"history":[]}}
+        """
+        let map = try JSONDecoder().decode([String: Standing].self, from: Data(json.utf8))
+        #expect(map["layout"]?.state == .replaced && map["layout"]?.note == "Dense" && map["layout"]?.replacedBy?.mainText == "Detailed")
+        #expect(map["tags"]?.state == .stands && map["tags"]?.note == nil)
+    }
+
+    @Test func theLogShowsTheQuestionAsTheSmallLineOnlyWhenItDiffersFromThePick() {
+        #expect(ProjectPageLogic.smallQuestion(question: "Which layout?", pick: "Compact") == "Which layout?")
+        #expect(ProjectPageLogic.smallQuestion(question: "Compact", pick: "Compact") == nil)
+        #expect(ProjectPageLogic.smallQuestion(question: " ", pick: "Compact") == nil)
+    }
+
+    @Test func theWordsOfTheCardAndTheRowMark() {
+        #expect(StandingCopy.youWrote == "You wrote")
+        #expect(StandingCopy.byLine("Compact") == "By Compact")
+        #expect(StandingCopy.byLineShort("Compact", on: "11 Dec") == "By Compact on 11 Dec")
+    }
 }
