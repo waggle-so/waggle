@@ -23,7 +23,7 @@ import { runScenario, scrub } from "./compat-runner";
 // (items, rounds, outcome). The only intended change is the review shortcut (spec 2.4, 1.5), below.
 
 type Json = Record<string, any>;
-const ADDITIVE = new Set(["items", "rounds", "outcome", "round", "working_note", "prior_options", "answer_unread", "asks_question", "answered_at"]);
+const ADDITIVE = new Set(["items", "rounds", "outcome", "round", "working_note", "prior_options", "answer_unread", "asks_question", "answered_at", "standing", "item_standings"]);
 // `plan.rounds` is an old field (a count). `rounds` on the case detail is new.
 // WAG-353: a choice with a message gets one more line (additive wording); the 0.2.21 text lacks it.
 const WITH_CHANGES = `${CHOICE_WITH_CHANGES_LINE}\n`;

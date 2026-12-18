@@ -76,6 +76,8 @@ enum Theme {
         static let sel = Color(light: 0xEBEBEB, dark: 0x2A2D31)
         static let ok = Color(light: 0x18A058, dark: 0x4CC38A)
         static let okSoft = Color(light: 0xE3F5EA, dark: 0x12301F)
+        /// The "Stands" words and pill text (WAG-436): a darker green than `ok`, so it reads on white.
+        static let okText = Color(light: 0x117A42, dark: 0x4CC38A)
         static let ds = Color(light: 0x2B59F0, dark: 0x8DA6FF)
         static let dsSoft = Color(light: 0xE8EEFE, dark: 0x1C2747)
         /// An agent update in the conversation: fill and stroke (Pen `n42ZJ`).

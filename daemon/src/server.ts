@@ -120,7 +120,7 @@ import { getGuide, guideIndex } from "./guide";
 import { projectGuide } from "./guide/project";
 import { GUIDE_COMMENT_COUNT, GUIDE_DECISION_COUNT } from "./projects";
 import { askAgentText } from "./guide/asks";
-import { AnswerIsAPointerError, ChoiceNotOfferedError, FollowsCaseError, CaseNotChatDecidedError, ChatCloseRefusedError, QuestionUnansweredError, ReplacesCaseError, ReplyNotQueuedError, SESSION_RECONNECT_GRACE_S, toReplySummary } from "./store";
+import { AnswerIsAPointerError, ChoiceNotOfferedError, FollowsCaseError, CaseNotChatDecidedError, ChatCloseRefusedError, QuestionUnansweredError, ReplacesCaseError, RevisitsCaseError, ReplyNotQueuedError, SESSION_RECONNECT_GRACE_S, toReplySummary } from "./store";
 import { isOlder } from "./version";
 
 // JSON-RPC 2.0 over a unix socket, one object per line
@@ -186,6 +186,8 @@ const ERR_FOLLOWS_CASE_INVALID = -32007;
 // waggle_ask's replaces named a case that does not exist, or one from another
 // task (HAIL-44).
 const ERR_REPLACES_CASE_INVALID = -32008;
+// waggle_ask's revisits named a case that does not exist, is of another project, or has no decision (WAG-436).
+const ERR_REVISITS_CASE_INVALID = -32015;
 // reply.submit / reply.replace with a choice that is in no offered option set (HAIL-108).
 const ERR_CHOICE_NOT_OFFERED = -32009;
 // A chat connector step failed (HAIL-144). The message is plain words for the operator.
@@ -655,7 +657,7 @@ export function startRpcServer(opts: {
             return {
               text: projectGuide({
                 project,
-                decisions: store.projects.decisions(project, GUIDE_DECISION_COUNT, 0).items,
+                decisions: store.projects.decisions(project, GUIDE_DECISION_COUNT, 0, { standingOnly: true }).items,
                 themes: store.projects.themes(project),
                 repoRecords: prefs.repo_records,
                 stale,
@@ -1811,6 +1813,8 @@ async function handleLine(
       write(socket, errorResponse(id, ERR_FOLLOWS_CASE_INVALID, err.message));
     } else if (err instanceof ReplacesCaseError) {
       write(socket, errorResponse(id, ERR_REPLACES_CASE_INVALID, err.message));
+    } else if (err instanceof RevisitsCaseError) {
+      write(socket, errorResponse(id, ERR_REVISITS_CASE_INVALID, err.message));
     } else if (err instanceof QuestionUnansweredError) {
       write(socket, errorResponse(id, ERR_QUESTION_UNANSWERED, err.message, { [ERROR_CODE_DATA_KEY]: "question_unanswered" }));
     } else if (err instanceof ChatCloseRefusedError) {

@@ -63,6 +63,7 @@ const RPC_CODE_ERROR_CODES: Record<number, string> = {
   [-32006]: "reply_not_queued",
   [-32007]: "follows_case_invalid",
   [-32008]: "replaces_case_invalid",
+  [-32015]: "revisits_case_invalid",
   [-32009]: "choice_not_offered",
   [-32011]: "question_unanswered",
   [-32012]: "answer_is_a_pointer",

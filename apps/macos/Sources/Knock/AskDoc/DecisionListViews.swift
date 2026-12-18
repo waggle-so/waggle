@@ -10,6 +10,9 @@ struct DecisionListView: View {
     /// The answer is locked or in flight: the rows only show.
     /// The title of the ask. A group with this same title shows no heading (it would repeat the page title).
     var caseTitle: String?
+    /// WAG-436: the state of each answered decision, by item id. The daemon works it out.
+    var standings: [String: Standing] = [:]
+    var onOpenCase: (String) -> Void = { _ in }
     var isLocked = false
     /// The figure of the open row (`stacked`: above the options, short). `nil` shows no artifact in rows.
     var artifactBox: ((_ stacked: Bool) -> AnyView)?
@@ -34,6 +37,7 @@ struct DecisionListView: View {
                     if let heading = groupHeadings[question.id] { groupHeading(heading, isFirst: index == 0) }
                     DecisionRowView(
                         index: index, question: question, doc: $doc, composer: composer,
+                        standing: standings[question.id], onOpenCase: onOpenCase,
                         thumb: showsArtifacts ? rowArtifacts.thumbs[question.id] : nil,
                         isLocked: isLocked, artifactBox: showsArtifacts ? artifactBox : nil,
                         onAskForDetail: onAskForDetail, onAskForDetailFormat: onAskForDetailFormat,
@@ -44,6 +48,14 @@ struct DecisionListView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: doc.openRevision) { _, _ in scrollOpenRowIntoView() }
+        // WAG-436: full size opened from a lower row builds this list again with that row already open. The column
+        // starts at its top, so the open row is scrolled into view, as the case pane does when a row opens.
+        .onAppear { if Self.rowToShowOnAppear(doc) != nil { scrollOpenRowIntoView() } }
+    }
+
+    /// The scroll id of the row that is open when the list appears, or `nil` when no row is open.
+    static func rowToShowOnAppear(_ doc: QuestionsDocModel) -> String? {
+        doc.openQuestion.map(rowId)
     }
 
     /// A person opened a row. The new height does not exist until the rows have laid out again (the old row closes,
@@ -128,6 +140,8 @@ private struct DecisionRowView: View {
     let question: Question
     @Binding var doc: QuestionsDocModel
     @ObservedObject var composer: ComposerViewModel
+    let standing: Standing?
+    let onOpenCase: (String) -> Void
     let thumb: RowArtifactsModel.Thumb?
     let isLocked: Bool
     let artifactBox: ((_ stacked: Bool) -> AnyView)?
@@ -147,6 +161,10 @@ private struct DecisionRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if let standing, standing.state == .replaced {
+                StandingRowMark(standing: standing, onOpenCase: onOpenCase)
+                    .padding(EdgeInsets(top: 0, leading: 48, bottom: 12, trailing: 14))
+            }
             if isOpen { openContent }
         }
         .background(Theme.Colors.win)
@@ -284,6 +302,7 @@ private struct DecisionRowView: View {
                     .frame(height: 22)
                     .background(Capsule().fill(Theme.Colors.side))
             }
+            if standing?.state == .stands, isDecided { StandingRowStands() }
         }
     }
 

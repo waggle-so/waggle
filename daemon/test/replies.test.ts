@@ -681,7 +681,8 @@ describe("reply RPC", () => {
     const hello = await client.request("session.hello", {
       session_id: sessionId,
       cwd: join(home, "work"),
-      parent_pid: 4242,
+      // Above the macOS maximum (99998), so no real process can have it and make the session look alive.
+      parent_pid: 999_999,
     });
     const created = await client.request("case.create", { ...question, need: `${question.need} ${sessionId}` });
     return {

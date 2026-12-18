@@ -242,9 +242,11 @@ export class Store {
     ).map((row) => toReplySummary(rowToReply(this.db, row, false)));
 
     const planRounds = caseRow.plan_stage_json !== null ? this.planRounds(id) : null;
+    const standings = this.projects.standings(id);
     return {
       rounds: this.rounds(caseRow),
       case: this.withAnswerText(rowToCase(caseRow)),
+      ...(standings ?? {}),
       task: task ?? { id: caseRow.task_id, name: "", project: "" },
       messages,
       revisions,
@@ -356,6 +358,7 @@ export class Store {
         );
       }
     }
+    const revisit = input.revisits !== undefined ? this.checkRevisits(input.revisits, taskId) : null;
     let replacedCaseRow: CaseRow | null = null;
     if (input.replaces !== undefined) {
       const replacedTaskId = this.caseTaskId(input.replaces);
@@ -424,8 +427,8 @@ export class Store {
                recommendation_why, options_json, status, runtime, follows_case_id,
                replaces_case_id, created_at, updated_at,
                select_mode, max_choices, recommendations_json,
-               request_session_id, client_request_id, questions_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               request_session_id, client_request_id, questions_json, revisits_case_id, revisits_item_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             id,
@@ -449,6 +452,8 @@ export class Store {
             request?.sessionId ?? null,
             request?.clientRequestId ?? null,
             JSON.stringify(legacyQuestions),
+            revisit?.case_id ?? null,
+            revisit?.item_id ?? null,
           );
         this.db
           .query(
@@ -576,6 +581,7 @@ export class Store {
       dismissed_at: null,
       follows_case_id: input.follows ?? null,
       replaces_case_id: input.replaces ?? null,
+      ...(revisit !== null ? { revisits_case_id: revisit.case_id, ...(revisit.item_id !== null ? { revisits_item_id: revisit.item_id } : {}) } : {}),
       withdrawn_at: null,
       done_at: null,
       working_note: null,
@@ -590,6 +596,30 @@ export class Store {
       replaced_answer_note: replacedAnswerNote,
       words_warning: wordsWarningText,
     };
+  }
+
+  // WAG-436: `revisits` must name a decision of the same project. Any task or session of the project will
+  // do. A plain case_id of an ask with several decisions is refused: the error lists the item ids. Nothing is
+  // written when it fails. Returns the link to store: the case and the item (null for an ask with one decision).
+  private checkRevisits(
+    revisits: string | { case_id: string; item_id: string },
+    taskId: string,
+  ): { case_id: string; item_id: string | null } {
+    const caseId = typeof revisits === "string" ? revisits : revisits.case_id;
+    const itemId = typeof revisits === "string" ? undefined : revisits.item_id;
+    const target = this.db
+      .query(`SELECT t.project AS project FROM cases c JOIN tasks t ON t.id = c.task_id WHERE c.id = ?`)
+      .get(caseId) as { project: string } | null;
+    if (target === null) {
+      throw new RevisitsCaseError(`revisits must name an existing case: ${caseId}. No case was created.`);
+    }
+    const mine = this.taskRowById(taskId)?.project ?? "";
+    if (target.project !== mine) {
+      throw new RevisitsCaseError(`revisits must name a case of the same project as this ask: ${caseId} belongs to another project. No case was created.`);
+    }
+    const checked = this.projects.checkRevisitTarget(caseId, itemId);
+    if ("error" in checked) throw new RevisitsCaseError(checked.error);
+    return { case_id: caseId, item_id: checked.item_id };
   }
 
   // WAG-412: the category an ask names, when the master switch is on and the word is on the fixed list. Else null.
@@ -2160,6 +2190,12 @@ export class Store {
         .query(
           `UPDATE cases SET follows_case_id = NULL
            WHERE follows_case_id IN (${placeholders}) AND id NOT IN (${placeholders})`,
+        )
+        .run(...ids, ...ids);
+      this.db
+        .query(
+          `UPDATE cases SET revisits_case_id = NULL, revisits_item_id = NULL
+           WHERE revisits_case_id IN (${placeholders}) AND id NOT IN (${placeholders})`,
         )
         .run(...ids, ...ids);
       this.db
@@ -3809,6 +3845,15 @@ export class AnswerIsAPointerError extends Error {
   }
 }
 
+// waggle_ask's revisits (WAG-436) named a case that does not exist, one of another project, or one with
+// no decision. No case is created.
+export class RevisitsCaseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RevisitsCaseError";
+  }
+}
+
 // waggle_ask's replaces (HAIL-44) named a case that does not exist, or one
 // that belongs to another task. No case is created and the named case is
 // never withdrawn.
@@ -4027,6 +4072,8 @@ interface CaseRow {
   status_before_dismiss: CaseStatus | null;
   follows_case_id: string | null;
   replaces_case_id: string | null;
+  revisits_case_id?: string | null;
+  revisits_item_id?: string | null;
   withdrawn_at: string | null;
   closed_reason?: ClosedReason | null;
   chat_said?: string | null;
@@ -4545,6 +4592,8 @@ function rowToCase(row: CaseRow): Case {
     dismissed_at: row.dismissed_at,
     follows_case_id: row.follows_case_id,
     replaces_case_id: row.replaces_case_id,
+    ...(row.revisits_case_id ? { revisits_case_id: row.revisits_case_id } : {}),
+    ...(row.revisits_item_id ? { revisits_item_id: row.revisits_item_id } : {}),
     withdrawn_at: row.withdrawn_at,
     // Present only when set, so a case that never closed this way serves the same JSON as before.
     ...(row.closed_reason ? { closed_reason: row.closed_reason } : {}),

@@ -66,6 +66,23 @@ enum ProjectPageLogic {
 
     static func themesLabel(comments: Int) -> String { "YOUR THEMES · FROM \(comments) COMMENTS" }
 
+    /// The log of the page (WAG-436): "Stands" hides the decisions a later one replaced; "Everything" shows all of them.
+    /// The daemon says which stand. This only filters.
+    static func visible(_ decisions: [ProjectDecision], showAll: Bool) -> [ProjectDecision] {
+        showAll ? decisions : decisions.filter { $0.standing == .stands }
+    }
+
+    /// The question as the small line over the pick, only when it differs from the pick.
+    static func smallQuestion(question: String, pick: String) -> String? {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty || q == pick.trimmingCharacters(in: .whitespacesAndNewlines) ? nil : q
+    }
+
+    static let standsFilter = "Stands"
+    static let everythingFilter = "Everything"
+
+    static func earlierToggle(count: Int, open: Bool) -> String { "\(StandingCopy.earlierCount(count)) · \(open ? "Hide" : "Show")" }
+
     static let themesHint = "On = sent to agents in this project before they build."
     static let themesEmpty = "No themes yet. Agents propose them from your comments."
     static let repoSwitchLabel = "Also write to docs/decisions/"

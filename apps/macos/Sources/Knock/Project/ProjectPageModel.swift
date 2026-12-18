@@ -12,6 +12,8 @@ final class ProjectPageModel: ObservableObject {
     @Published private(set) var total = 0
     @Published private(set) var loaded = false
     @Published private(set) var loadingMore = false
+    /// "Everything" in the log (WAG-436); the default, "Stands", hides replaced decisions.
+    @Published var showsEverything = false
 
     init(project: String, client: KnockClient) {
         self.project = project

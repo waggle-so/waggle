@@ -22,6 +22,7 @@ import {
   Case,
   Capture,
   Comment,
+  DecisionRef,
   ItemAnswers,
   PointAnswers,
   ReplyAttachmentInput,
@@ -1106,13 +1107,22 @@ export type KnockSettingsResult = z.infer<typeof KnockSettingsResult>;
 
 // --- Project page (WAG-260) ---
 export const ProjectDecision = z.object({
+  // WAG-436: unique for each decision (an ask with several decisions gives one record for each).
+  id: z.string().optional(),
   case_id: z.string(),
+  item_id: z.string().nullable().optional(),
+  ask_title: z.string().nullable().optional(),
   question: z.string(),
   decided_at: z.string(),
   pick: z.string(),
   why: z.string(),
   option_count: z.number().int().nonnegative(),
   artifact_kind: z.string().nullable(),
+  // WAG-436: does the decision stand? Additive: old apps ignore these.
+  standing: z.enum(["stands", "replaced"]).optional(),
+  replaced_by: DecisionRef.nullable().optional(),
+  // The decisions before this one in its chain, newest first. The first is the one it replaced.
+  earlier: z.array(DecisionRef).optional(),
 });
 export const ProjectTheme = z.object({
   id: z.string(),

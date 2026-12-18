@@ -8,6 +8,8 @@ struct AskColumnQuestionsBody: View {
     let knockCase: Case
     @ObservedObject var askDoc: AskDocController
     let sendFlow: SendFlowController
+    var standings: [String: Standing] = [:]
+    var onOpenCase: (String) -> Void = { _ in }
     @StateObject private var rowArtifacts = RowArtifactsModel()
 
     var body: some View {
@@ -16,6 +18,7 @@ struct AskColumnQuestionsBody: View {
             if doc.isList {
                 DecisionListView(
                     doc: binding, composer: sendFlow.composer, rowArtifacts: rowArtifacts, caseTitle: knockCase.title,
+                    standings: standings, onOpenCase: onOpenCase,
                     onAskForDetail: { sendFlow.askForMoreDetail(about: $0) },
                     onAskForDetailFormat: { sendFlow.askForMoreDetail(format: $0, about: $1) })
                     .onChange(of: doc.openIndex) { _, open in

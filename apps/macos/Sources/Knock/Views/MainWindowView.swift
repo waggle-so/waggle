@@ -146,6 +146,7 @@ struct MainWindowView: View {
             await model.presentEvidenceSentToastIfRequested()
             await model.presentEvidenceHomeIfRequested()
             await model.presentEvidenceOpenAnsweredIfRequested()
+            await model.presentEvidenceOpenCaseIfRequested()
         }
     }
 

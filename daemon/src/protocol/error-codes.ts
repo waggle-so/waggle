@@ -35,6 +35,7 @@ export const INVALID_ERROR_CODES: readonly string[] = [
   "choice_not_offered",
   "follows_case_invalid",
   "replaces_case_invalid",
+  "revisits_case_invalid",
   "question_unanswered",
   "answer_is_a_pointer",
   "chat_close_refused",
