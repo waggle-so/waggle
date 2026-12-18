@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 import Foundation
 @testable import Knock
@@ -263,5 +264,64 @@ struct WAG435Tests {
         doc.choose("Yes", question: "q2", point: "p")
         #expect(doc.canSend && doc.sendLabel == "Send 1 answer")
         #expect(doc.answers() == [PointAnswer(questionId: "q2", pointId: "p", choice: "Yes", note: nil)])
+    }
+
+    // MARK: Polish (group headings, scroll trigger, button contrast)
+
+    private func grouped(_ groups: [String?], title: String = "Six decisions") -> [Question] {
+        let items = groups.enumerated().map { index, group in
+            Item(id: "g\(index)", question: "Q\(index)?", options: Self.opts("Yes", "No"),
+                 group: group.map { ItemGroup(id: $0, title: $0 == "one" ? title : "Group \($0)") })
+        }
+        return QuestionsDocModel(request: Self.request(items: items)).questions
+    }
+
+    @Test func aGroupTitleShowsOnceAboveItsFirstRow() {
+        let headings = DecisionListLogic.groupHeadings(grouped(["a", "a", "b", "b", "b"]), caseTitle: "Six decisions")
+        #expect(headings == ["g0": "Group a", "g2": "Group b"])
+    }
+
+    @Test func oneGroupWithTheAskTitleShowsNoHeading() {
+        let questions = grouped(["one", "one", "one"], title: "Six decisions")
+        #expect(DecisionListLogic.groupHeadings(questions, caseTitle: "SIX DECISIONS").isEmpty)
+        // One group with another title still heads its first row.
+        #expect(DecisionListLogic.groupHeadings(grouped(["a", "a"]), caseTitle: "Six decisions") == ["g0": "Group a"])
+        #expect(DecisionListLogic.groupHeadings(grouped([nil, nil]), caseTitle: "x").isEmpty)
+    }
+
+    @Test func openingARowAndTakingCountAsOpeningButTheStartDoesNot() {
+        var doc = doc()
+        #expect(doc.openRevision == 0)
+        doc.toggleOpen(doc.questions[2])
+        #expect(doc.openRevision == 1 && doc.openIndex == 2)
+        doc.toggleOpen(doc.questions[2])  // closing is not an opening
+        #expect(doc.openRevision == 1 && doc.openIndex == nil)
+        doc.takeRecommended()
+        #expect(doc.openRevision == 2)
+    }
+
+    @Test func takeOpensTheFirstUndecidedRow() {
+        var doc = doc()
+        choose(&doc, 0, "Keep")
+        doc.takeRecommended()
+        // Row 1 (no recommendation) is the first row still undecided.
+        #expect(doc.openQuestion?.id == "i1")
+    }
+
+    @Test func theDisabledSendLabelReadsAtFourAndAHalfToOne() {
+        func luminance(_ color: NSColor, _ appearance: NSAppearance.Name) -> Double {
+            var value = 0.0
+            NSAppearance(named: appearance)!.performAsCurrentDrawingAppearance {
+                let c = color.usingColorSpace(.sRGB)!
+                func lin(_ x: CGFloat) -> Double { let d = Double(x); return d <= 0.03928 ? d / 12.92 : pow((d + 0.055) / 1.055, 2.4) }
+                value = 0.2126 * lin(c.redComponent) + 0.7152 * lin(c.greenComponent) + 0.0722 * lin(c.blueComponent)
+            }
+            return value
+        }
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let text = luminance(NSColor(Theme.Colors.ink3), name), fill = luminance(NSColor(Theme.Colors.side), name)
+            let ratio = (max(text, fill) + 0.05) / (min(text, fill) + 0.05)
+            #expect(ratio >= 4.5, "\(name.rawValue): \(ratio)")
+        }
     }
 }

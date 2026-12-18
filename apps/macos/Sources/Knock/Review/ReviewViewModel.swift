@@ -717,6 +717,8 @@ final class ReviewViewModel: ObservableObject {
     @Published private(set) var anchorRequest: SandboxedHTMLView.AnchorRequest?
     private var anchorToken = 0
     private var decisionToken = 0
+    /// WAG-435: the open decision has no artifact, and the ask has none for the whole ask. The stage says so.
+    @Published private(set) var noArtifactForDecision = false
 
     /// WAG-381: the decision on screen changed (an answer that moves on, Next, Back, a step pill, a pick). Show its
     /// tab, anchor or image with the rule of the case box (`DecisionArtifactRule.resolve`). The person's own flip or
@@ -726,13 +728,27 @@ final class ReviewViewModel: ObservableObject {
         decisionToken += 1
         let token = decisionToken
         let tabs = artifactTabs
-        guard let target = await DecisionArtifactRule.resolve(
-                  for: focus, tabs: tabs, current: { [weak self] in self?.shownTab?.id },
-                  prepare: { [weak self] in await self?.show(revision: $0.revision) },
-                  captions: { [weak self] id in tabs.first { $0.id == id }.flatMap { self?.commentsStore.captions(ofSet: $0.revision) } },
-                  items: { [weak self] id in tabs.first { $0.id == id }.flatMap { self?.commentsStore.items(ofSet: $0.revision) } }),
-              token == decisionToken
-        else { return }
+        let resolved = await DecisionArtifactRule.resolve(
+            for: focus, tabs: tabs, current: { [weak self] in self?.shownTab?.id },
+            prepare: { [weak self] in await self?.show(revision: $0.revision) },
+            captions: { [weak self] id in tabs.first { $0.id == id }.flatMap { self?.commentsStore.captions(ofSet: $0.revision) } },
+            items: { [weak self] id in tabs.first { $0.id == id }.flatMap { self?.commentsStore.items(ofSet: $0.revision) } })
+        guard token == decisionToken else { return }
+        guard let target = resolved else {
+            // WAG-435: this decision has no artifact. The stage shows the artifact of the whole ask (a tab no option
+            // points to), else a quiet line. It never keeps the artifact of another decision.
+            let referenced = Set((detail?.case.items ?? []).flatMap(\.options).compactMap {
+                ArtifactTabs.link(for: $0, in: tabs, current: nil)?.tabId
+            })
+            if let whole = tabs.first(where: { !referenced.contains($0.id) }) {
+                noArtifactForDecision = false
+                await show(revision: whole.revision)
+            } else if !tabs.isEmpty {
+                noArtifactForDecision = true
+            }
+            return
+        }
+        noArtifactForDecision = false
         if let id = target.tabId, let tab = tabs.first(where: { $0.id == id }) { await show(revision: tab.revision) }
         guard token == decisionToken else { return }
         if let anchor = target.anchor {
