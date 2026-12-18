@@ -1,6 +1,6 @@
 {
   "name": "waggle",
-  "version": "0.2.86",
+  "version": "0.2.87",
   "private": true,
   "type": "module",
   "description": "Waggle daemon: local inbox where coding agents ask a human for decisions.",
