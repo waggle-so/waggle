@@ -52,6 +52,9 @@ struct QuestionsDocModel: Equatable {
     /// WAG-435: the row that is open, as an index into `questions`. `nil`: every row is closed. One row is open
     /// at a time. An ask with two or more questions, or several items, shows as one list of rows.
     private(set) var openIndex: Int?
+    /// Counts the times a person's action opened a row (a click, "Take N as recommended"). The list scrolls the open
+    /// row into view when it changes; a start state and a refresh do not count, so the first load never scrolls.
+    private(set) var openRevision = 0
     /// True once the person opened, closed or picked in a row: a refresh then keeps the rows as they are.
     private var touched = false
 
@@ -332,6 +335,7 @@ struct QuestionsDocModel: Equatable {
         guard isList, let index = questions.firstIndex(where: { $0.id == question.id }) else { return }
         touched = true
         openIndex = openIndex == index ? nil : index
+        if openIndex != nil { openRevision += 1 }
     }
 
     /// A row is decided when every point of its question has an answer.
@@ -396,6 +400,7 @@ struct QuestionsDocModel: Equatable {
         }
         touched = true
         openIndex = questions.indices.first { !isDecided(questions[$0]) }
+        if openIndex != nil { openRevision += 1 }
     }
 
     /// WAG-435: "Your pick" shows on a decided row whose answer is not the recommendation. A row with no

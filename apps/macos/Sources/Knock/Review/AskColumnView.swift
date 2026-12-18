@@ -142,6 +142,14 @@ struct AskColumnView: View {
 
     /// The Decision tab's scroll: the context line, the title or the agent's note, and the round.
     private var decisionScroll: some View {
+        ScrollViewReader { proxy in decisionScrollContent
+            .environment(\.scrollToDecisionRow) { id, animated in
+                if animated { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) } } else { proxy.scrollTo(id, anchor: .top) }
+            }
+        }
+    }
+
+    private var decisionScrollContent: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                 // The mockup's order: the latest agent message, the follow-up line and the plan track with its

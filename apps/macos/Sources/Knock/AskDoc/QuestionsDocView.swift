@@ -221,11 +221,12 @@ struct ItemRowsView: View {
                         canTickRecommended: doc.canTickRecommended(point, question: questionId),
                         onTickRecommended: { doc.tickRecommended(question: questionId, point: point.id) },
                         onClear: { doc.clearTicks(question: questionId, point: point.id) })
-                } else {
+                } else if !inBar {
+                    // A row of the decision list has no "Your choice" label: its options follow the question (WAG-435).
                     OptionListLabel()
                 }
             }
-            .padding(.bottom, OptionCardStyle.labelGap - CalmOption.rowGap)
+            .padding(.bottom, isMany || !inBar ? OptionCardStyle.labelGap - CalmOption.rowGap : 0)
             ForEach(rows, id: \.position) { row in
                 let label = point.choices[row.position - 1].label
                 CompactOptionRow(

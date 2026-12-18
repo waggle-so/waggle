@@ -888,6 +888,14 @@ struct CasePaneDetailView: View {
     }
 
     private var scrollBody: some View {
+        ScrollViewReader { proxy in scrollBodyContent
+            .environment(\.scrollToDecisionRow) { id, animated in
+                if animated { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) } } else { proxy.scrollTo(id, anchor: .top) }
+            }
+        }
+    }
+
+    private var scrollBodyContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // Mockup B `.ctx`: "SAMPLE BLOG · IMAGE HOSTING · ROUND 2 · 15:00", 10 over the title, when there is
@@ -1067,6 +1075,7 @@ struct CasePaneDetailView: View {
             }
             DecisionListView(
                 doc: binding, composer: sendFlow.composer, rowArtifacts: rowArtifacts,
+                caseTitle: detail.case.title,
                 isLocked: isAnswerDisplayLocked || sendFlow.deliveryState.state != .idle,
                 artifactBox: detail.case.hasArtifact ? { AnyView(rowArtifactBox) } : nil,
                 onAskForDetail: { sendFlow.askForMoreDetail(about: $0) },

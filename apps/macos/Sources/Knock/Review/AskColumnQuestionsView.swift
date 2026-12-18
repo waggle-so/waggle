@@ -15,7 +15,7 @@ struct AskColumnQuestionsBody: View {
             let binding = Binding(get: { askDoc.doc ?? doc }, set: { askDoc.doc = $0 })
             if doc.isList {
                 DecisionListView(
-                    doc: binding, composer: sendFlow.composer, rowArtifacts: rowArtifacts,
+                    doc: binding, composer: sendFlow.composer, rowArtifacts: rowArtifacts, caseTitle: knockCase.title,
                     onAskForDetail: { sendFlow.askForMoreDetail(about: $0) },
                     onAskForDetailFormat: { sendFlow.askForMoreDetail(format: $0, about: $1) })
                     .onChange(of: doc.openIndex) { _, open in

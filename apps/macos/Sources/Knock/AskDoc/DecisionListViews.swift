@@ -8,6 +8,8 @@ struct DecisionListView: View {
     @ObservedObject var composer: ComposerViewModel
     @ObservedObject var rowArtifacts: RowArtifactsModel
     /// The answer is locked or in flight: the rows only show.
+    /// The title of the ask. A group with this same title shows no heading (it would repeat the page title).
+    var caseTitle: String?
     var isLocked = false
     /// The live artifact box of the open row. `nil` shows no artifact in rows (full size has its stage).
     var artifactBox: (() -> AnyView)?
@@ -17,7 +19,11 @@ struct DecisionListView: View {
     /// The thumbnail of a row, or an artifact above the list, was clicked: full size.
     var onOpenArtifact: () -> Void = {}
 
-    /// The scroll id of a row: the page scrolls a row into view when the person opens it.
+    @Environment(\.scrollToDecisionRow) private var scrollToRow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The scroll id of a row. The page scrolls the open row into view when the person opens it.
+    static func rowId(_ question: Question) -> String { "decision-row-\(question.id)" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,16 +31,45 @@ struct DecisionListView: View {
             if showsArtifacts, !rowArtifacts.unlinked.isEmpty { unlinkedArtifacts }
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(doc.questions.enumerated()), id: \.element.id) { index, question in
+                    if let heading = groupHeadings[question.id] { groupHeading(heading, isFirst: index == 0) }
                     DecisionRowView(
                         index: index, question: question, doc: $doc, composer: composer,
                         thumb: showsArtifacts ? rowArtifacts.thumbs[question.id] : nil,
                         isLocked: isLocked, artifactBox: showsArtifacts ? artifactBox : nil,
                         onAskForDetail: onAskForDetail, onAskForDetailFormat: onAskForDetailFormat,
                         onOpenArtifact: onOpenArtifact)
+                    .id(Self.rowId(question))
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: doc.openRevision) { _, _ in scrollOpenRowIntoView() }
+    }
+
+    /// A person opened a row. The new height does not exist until the rows have laid out again (the old row closes,
+    /// the new one grows), so the scroll waits one short beat, then puts the row header at the top. A row near the
+    /// end scrolls as far as the page goes; the header stays in view because the page is taller than the row.
+    private func scrollOpenRowIntoView() {
+        guard let scrollToRow, let question = doc.openQuestion else { return }
+        let id = Self.rowId(question)
+        let animated = !reduceMotion
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            scrollToRow(id, animated)
+        }
+    }
+
+    private var groupHeadings: [String: String] { DecisionListLogic.groupHeadings(doc.questions, caseTitle: caseTitle) }
+
+    private func groupHeading(_ title: String, isFirst: Bool) -> some View {
+        Text(title)
+            .knockTextStyle(Theme.Typography.body13w400)
+            .fontWeight(.semibold)
+            .foregroundColor(Theme.Colors.ink2)
+            .lineLimit(1)
+            .padding(.top, isFirst ? 0 : 10)
+            .padding(.leading, 2)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var showsArtifacts: Bool { artifactBox != nil }
@@ -106,9 +141,9 @@ private struct DecisionRowView: View {
     private var point: QuestionPoint? { question.points.first }
     private var isOpen: Bool { doc.isOpen(question) }
     private var isDecided: Bool { doc.isDecided(question) }
-    /// Beside the options when the open row is wide enough, else stacked (design: 700 pt of page). The options keep
+    /// Beside the options when the open row is wide enough, else stacked (design: 700 pt of page; the pane column is about 610 pt, so 580 here). The options keep
     /// at least 300 pt, so their titles stay readable.
-    private var sideBySide: Bool { openWidth >= 700 }
+    private var sideBySide: Bool { openWidth >= 580 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -178,12 +213,6 @@ private struct DecisionRowView: View {
 
     private var texts: some View {
         VStack(alignment: .leading, spacing: 3) {
-            if let group = question.groupTitle.map(AgentMarkdown.singleLine), !group.isEmpty {
-                Text(group)
-                    .knockTextStyle(Theme.Typography.body12_5w400)
-                    .foregroundColor(Theme.Colors.ink3)
-                    .lineLimit(1)
-            }
             if isOpen {
                 SourcedText(
                     text: question.title, style: Theme.AskDoc.Typography.pointText14_5, color: Theme.Colors.ink,
@@ -238,7 +267,7 @@ private struct DecisionRowView: View {
 
     private var status: some View {
         HStack(spacing: 6) {
-            if let reason = point?.lookFirst {
+            if !isDecided, let reason = point?.lookFirst {
                 Text(reason)
                     .knockTextStyle(Theme.AskDoc.Typography.chip12_5)
                     .foregroundColor(Theme.Colors.lookFirstText)
@@ -288,9 +317,11 @@ private struct DecisionRowView: View {
                         options.frame(minWidth: 300, maxWidth: .infinity)
                     }
                 } else {
+                    // Stacked: the options first, so the header and the first options are in view when the row
+                    // opens. The artifact box is tall; under the options it never pushes them off screen.
                     VStack(alignment: .leading, spacing: 12) {
-                        artifactBox()
                         options
+                        artifactBox()
                     }
                 }
             } else {
@@ -324,8 +355,34 @@ enum RecommendationText {
     }
 }
 
+/// WAG-435: the page scrolls a decision row (by its scroll id) to the top of the visible area. The scroll view of
+/// the case pane and of full size set it; the list calls it after a row opens.
+extension EnvironmentValues {
+    @Entry var scrollToDecisionRow: ((_ id: String, _ animated: Bool) -> Void)? = nil
+}
+
 /// WAG-435: hovering or focusing an option shows that option's artifact or anchor in the open row's box.
 /// The list sets it; `ItemRowsView` calls it with the item and the 1-based position, or `nil` when it ends.
 extension EnvironmentValues {
     @Entry var optionPeek: ((_ itemId: String, _ position: Int?) -> Void)? = nil
+}
+
+/// WAG-435: what the list shows above its rows.
+enum DecisionListLogic {
+    /// The group title above the first row of each group, once. With one group whose title is the ask's title there
+    /// is no heading at all. Keyed by the id of the first question of the group.
+    static func groupHeadings(_ questions: [Question], caseTitle: String?) -> [String: String] {
+        var seen = Set<String>()
+        var result: [String: String] = [:]
+        let groups = Set(questions.compactMap { $0.groupId })
+        let askTitle = caseTitle.map(AgentMarkdown.singleLine)?.lowercased()
+        for question in questions {
+            guard let gid = question.groupId, !seen.contains(gid) else { continue }
+            seen.insert(gid)
+            guard let title = question.groupTitle.map(AgentMarkdown.singleLine), !title.isEmpty else { continue }
+            if groups.count == 1, title.lowercased() == askTitle { continue }
+            result[question.id] = title
+        }
+        return result
+    }
 }
