@@ -304,14 +304,16 @@ export class Store {
     id?: string;
     name: string;
     project: string;
+    // WAG-437: the folder name of the work, kept when `project` is the location of a repo (C7).
+    folder_project?: string | null;
     linear_key?: string | null;
   }): Task {
     const id = input.id ?? newId("t");
     this.db
       .query(
-        `INSERT INTO tasks (id, name, project, linear_key, created_at) VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (id, name, project, folder_project, linear_key, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, input.name, input.project, input.linear_key ?? null, new Date().toISOString());
+      .run(id, input.name, input.project, input.folder_project ?? null, input.linear_key ?? null, new Date().toISOString());
     return { id, name: input.name, project: input.project };
   }
 

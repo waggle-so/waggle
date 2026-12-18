@@ -273,7 +273,7 @@ struct PickupFallbackView: View {
                         .foregroundColor(Theme.Colors.ink3)
                 }
                 if mode == .live, terminal == nil {
-                    Text(PickupFallback.noTerminalLine(runtime: runtime, project: item.project))
+                    Text(PickupFallback.noTerminalLine(runtime: runtime, project: ProjectName.display(project: item.project)))
                         .knockTextStyle(Theme.Typography.sessionsFoot11w400)
                         .foregroundColor(Theme.Colors.ink3)
                 }
@@ -307,7 +307,7 @@ struct PickupFallbackView: View {
                     }
                     if let failure = Nudge.failureLine(record?.failure) { Text(failure) }
                     if mode == .live, terminal == nil {
-                        Text(PickupFallback.noTerminalLine(runtime: runtime, project: item.project))
+                        Text(PickupFallback.noTerminalLine(runtime: runtime, project: ProjectName.display(project: item.project)))
                     }
                 }
             }

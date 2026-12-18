@@ -73,11 +73,20 @@ struct RequestRowModel: Equatable {
 /// The name a person uses for the work behind an ask (HAIL-191): the topic when the ask has one, else a
 /// readable name from the project folder. Never the branch.
 enum ProjectName {
+    /// What tells two projects apart (WAG-437, C2). The daemon sends a repo as the full location of its main
+    /// checkout: that text is the key, so two repos with one folder name stay two projects. Anything else (a
+    /// topic, work outside git, an ask from before the move) keeps the lower-cased display name, as it always did.
+    static func key(project: String) -> String {
+        let trimmed = project.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.hasPrefix("/") ? trimmed : display(project: trimmed).lowercased()
+    }
+
     /// A topic task has the topic as both its name and its project (HAIL-163). A name with a space is a
     /// topic: it shows as the agent wrote it. A folder name is cleaned.
     static func display(project: String) -> String {
         let trimmed = project.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.contains(where: \.isWhitespace) { return trimmed }
+        // A repo is its full location (WAG-437): it always shows as its last folder, spaces or not.
+        if !trimmed.hasPrefix("/"), trimmed.contains(where: \.isWhitespace) { return trimmed }
         return readable(folder: trimmed)
     }
 

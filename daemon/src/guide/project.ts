@@ -1,3 +1,4 @@
+import { projectLabel } from "../repo-projects";
 import type { DecisionRecord, Theme } from "../projects";
 
 // WAG-260: the `project` topic of waggle_guide. ASD-STE100 text: short sentences, one meaning per word.
@@ -21,7 +22,7 @@ export function revisitsValue(x: { case_id: string; item_id: string | null }): s
 }
 
 export function projectGuide(d: ProjectGuideData): string {
-  const out: string[] = [`## ${d.project}: recent decisions`, ""];
+  const out: string[] = [`## ${projectLabel(d.project)}: recent decisions`, ""];
   out.push(
     "Read this one time in each session, before you build UI. These decisions stand. A decision that a later decision replaced is not in this list. Do not ask these questions again. Follow the pick.",
     "",

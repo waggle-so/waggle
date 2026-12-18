@@ -574,6 +574,15 @@ export type SessionsListParams = z.infer<typeof SessionsListParams>;
 // still works; the daemon defaults a missing value to "claude". client_version
 // is optional too (KNOCK-21): an old shim that omits it is served with the
 // current protocol. Protocol changes from here on are additive.
+// WAG-437: the repo the shim found with one `git worktree list` (docs/protocol-mvp.md "One project per repo").
+// `root` is the main checkout (or the bare repo), absolute. `worktrees` holds the paths of all its worktrees,
+// the main checkout too. The daemon never runs git: it only reads what the shim sent.
+export const RepoInfo = z.object({
+  root: z.string().min(1).max(4096),
+  worktrees: z.array(z.string().min(1).max(4096)).max(500),
+});
+export type RepoInfo = z.infer<typeof RepoInfo>;
+
 export const SessionHelloParams = z.object({
   session_id: z.string().min(1),
   cwd: z.string().min(1),
@@ -582,6 +591,9 @@ export const SessionHelloParams = z.object({
   // shim that omits it is still served; the daemon then falls back to the
   // basename of cwd as a string.
   git_root: z.string().nullable().optional(),
+  // WAG-437: the repo of cwd. Omitted by an older shim (the folder name is then the project). Null or
+  // omitted when cwd is not in a git repository, or git was too slow.
+  repo: RepoInfo.nullable().optional(),
   parent_pid: z.number().int().nonnegative(),
   runtime: Runtime.optional(),
   client_version: z.string().optional(),
@@ -601,8 +613,34 @@ export type SessionHelloParams = z.infer<typeof SessionHelloParams>;
 export const SessionHelloResult = z.object({
   session_id: z.string(),
   task_id: z.string(),
+  // WAG-437: past work folders the daemon cannot judge alone. The shim checks that each one is gone and
+  // sends `session.folders`. Omitted when there is none.
+  check_folders: z.array(z.string()).optional(),
 });
 export type SessionHelloResult = z.infer<typeof SessionHelloResult>;
+
+// session.folders (WAG-437): the shim answers `check_folders`. `gone` holds the folders that do not exist.
+// `answers` is one entry per folder the shim looked at: its real path, if it is gone, if the shim did not look
+// (C11), and if a folder of another repo sits beside it. `gone` is the older, shorter form.
+export const FolderAnswerSchema = z.object({
+  path: z.string().min(1).max(4096),
+  real: z.string().min(1).max(4096),
+  gone: z.boolean(),
+  skipped: z.boolean().optional(),
+  foreign: z.boolean().optional(),
+});
+export const SessionFoldersParams = z.object({
+  repo_root: z.string().min(1).max(4096),
+  gone: z.array(z.string().min(1).max(4096)).max(500).optional(),
+  answers: z.array(FolderAnswerSchema).max(500).optional(),
+});
+export type SessionFoldersParams = z.infer<typeof SessionFoldersParams>;
+// `check` holds the folders still to look at, when the daemon has more than one answer round of them.
+export const SessionFoldersResult = z.object({
+  moved: z.number().int().nonnegative(),
+  check: z.array(z.string()).optional(),
+});
+export type SessionFoldersResult = z.infer<typeof SessionFoldersResult>;
 
 // case.create mirrors waggle_ask and returns the created case. When the ask
 // carries `replaces` and the case it replaced still had a queued reply

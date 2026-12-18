@@ -27,7 +27,7 @@ enum AskCrumbs {
     }
 
     /// The folder name for the tooltip, when it is not the project name.
-    static func folderHelp(_ task: KnockTask) -> String { task.name == task.project ? task.project : task.name }
+    static func folderHelp(_ task: KnockTask) -> String { task.name == task.project ? ProjectName.display(project: task.project) : task.name }
 
     /// "Gym OS / app · Claude Code · 3rd ask in this session".
     static func line(breadcrumb: String, runtime: String, askNumber: Int?, step: String? = nil) -> String {

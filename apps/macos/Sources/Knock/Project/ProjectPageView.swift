@@ -15,6 +15,14 @@ struct ProjectPageView: View {
         self.onOpenCase = onOpenCase
     }
 
+    /// A page with a model that already loaded (the render test, WAG-437).
+    init(model: ProjectPageModel, now: Date, onBack: @escaping () -> Void, onOpenCase: @escaping (String) -> Void) {
+        _page = StateObject(wrappedValue: model)
+        self.now = now
+        self.onBack = onBack
+        self.onOpenCase = onOpenCase
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             top

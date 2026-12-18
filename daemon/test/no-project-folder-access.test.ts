@@ -12,6 +12,7 @@ const SHIM_ONLY = new Set([
   "mcp/shim.ts",
   "sessions/footprint.ts",
   "sessions/naming.ts",
+  "sessions/repo.ts",
   "guide/design-kit.ts",
   "artifacts/stage.ts",
   "artifacts/mermaid-check.ts",

@@ -46,20 +46,21 @@ enum SidebarSections {
     static func workingRows(
         _ overview: HomeCards.Overview, held: [Case] = [], firstJob: AgentOnIt? = nil, now: Date = Date()
     ) -> [WorkingRow] {
-        let jobCard = firstJob.flatMap { firstJobCardId(overview, job: $0) }
+        let jobWorker = firstJob.flatMap { firstJobWorkerId(overview, job: $0) }
         let live = held.filter { !$0.isDone && !AnswerGrouping.isClosed($0) && $0.status == .waitingOnAgent }
-        var rows = overview.cards.filter { $0.state == .working }.map { card in
-            let answer = live.first { ProjectName.display(project: $0.project).lowercased() == card.id }
-            let line = answer.map { "Working on your answer: \($0.rowTitle)" } ?? card.line
-            let detail = card.ago.isEmpty ? line : "\(line) · \(card.ago)"
-            let title = card.sessionTitle
+        var rows = overview.workers.map { worker in
+            // The answer goes to the session that asked: the ask of this worker's own task.
+            let answer = live.filter { $0.taskId == worker.taskId }.max { $0.createdAt < $1.createdAt }
+            let line = answer.map { "Working on your answer: \($0.rowTitle)" } ?? worker.line
+            let detail = worker.ago.isEmpty ? line : "\(line) · \(worker.ago)"
+            let title = worker.sessionTitle
             return WorkingRow(
-                id: card.id, name: title ?? card.name,
-                meta: title == nil ? detail : "\(card.name) · \(detail)",
-                openCaseId: answer?.id ?? card.openCaseId, isFirstJob: card.id == jobCard)
+                id: worker.id, name: title ?? worker.name,
+                meta: title == nil ? detail : "\(worker.name) · \(detail)",
+                openCaseId: answer?.id ?? worker.openCaseId, isFirstJob: worker.id == jobWorker)
         }
         // WAG-344: with no session row for the first job yet, "Your agent is on it" joins this list.
-        if let firstJob, jobCard == nil {
+        if let firstJob, jobWorker == nil {
             rows.insert(WorkingRow(
                 id: "first-job", name: "Your agent is on it", meta: firstJob.queueLine(now: now),
                 openCaseId: nil, isOnboarding: true), at: 0)
@@ -67,7 +68,7 @@ enum SidebarSections {
         return rows
     }
 
-    /// The working card of the session that took the first job: the job's project, the job's agent, and
+    /// The worker of the session that took the first job: the job's project, the job's agent, and
     /// activity since the job was sent. Nil while no such row exists (a Terminal session still starting).
     /// Working shows its rows when the saved choice is open, and always while the onboarding
     /// first job is in it, so a new user sees that their first job started (C11 exception).
@@ -75,11 +76,11 @@ enum SidebarSections {
         saved || rows.contains { $0.isFirstJob || $0.isOnboarding }
     }
 
-    static func firstJobCardId(_ overview: HomeCards.Overview, job: AgentOnIt) -> String? {
+    static func firstJobWorkerId(_ overview: HomeCards.Overview, job: AgentOnIt) -> String? {
         let project = job.projectName.lowercased()
-        return overview.cards.first { card in
-            card.state == .working && card.id == project && card.latestAt >= job.since
-                && (job.agent == AgentOnIt.unknownAgent || card.agents.contains { sameAgent($0, job.agent) })
+        return overview.workers.first { worker in
+            ProjectName.display(project: worker.project).lowercased() == project && worker.latestAt >= job.since
+                && (job.agent == AgentOnIt.unknownAgent || worker.agents.contains { sameAgent($0, job.agent) })
         }?.id
     }
 
@@ -169,7 +170,7 @@ struct SidebarFoldHeader: View {
 }
 
 /// A Working or In planning row in the `.row` look; the title in 500 ink as the case map's working row.
-private struct SidebarItemRow: View {
+struct SidebarItemRow: View {
     let dot: Color
     let pulses: Bool
     let title: String

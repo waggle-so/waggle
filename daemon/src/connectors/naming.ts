@@ -8,6 +8,8 @@ import type { Case, Runtime } from "../protocol";
 // folder cleaned. Never the branch, a full path or a session id.
 export function workName(project: string): string {
   const trimmed = project.trim();
+  // A repo is its full location (WAG-437): it always shows as its last folder, spaces or not.
+  if (trimmed.startsWith("/")) return readableFolder(trimmed);
   // A topic task has the topic as its project (HAIL-163). A name with a space shows as written.
   if (/\s/.test(trimmed)) return trimmed;
   return readableFolder(trimmed);

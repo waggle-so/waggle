@@ -34,6 +34,7 @@ import {
 } from "./codex";
 import { bundledCodexPluginDir, bundledCodexPluginVersion } from "./codex-plugin";
 import { bundledOmpPluginDir, bundledOmpPluginVersion, installedOmpPluginVersion } from "./omp-plugin";
+import { projectLabel } from "../repo-projects";
 import { ompPresentAsync, readOmpMcpJson, registeredOmpKnockPath } from "./omp";
 
 // `waggle doctor`: the version first, then one line per check, ok/fail/skip plus
@@ -385,7 +386,7 @@ const RUNTIME_LABELS: Record<string, string> = Object.fromEntries(
 );
 
 function sessionCheck(session: SessionInfo, now: Date): Check {
-  const parts = [RUNTIME_LABELS[session.runtime] ?? session.runtime, session.project];
+  const parts = [RUNTIME_LABELS[session.runtime] ?? session.runtime, projectLabel(session.project)];
   if (session.branch) parts.push(session.branch);
   parts.push(connectedLabel(session.connected_at, now));
   return { label: parts.join(" · "), status: "ok", fix: "" };

@@ -1688,6 +1688,27 @@ CREATE INDEX idx_cases_auto_at ON cases(auto_at) WHERE auto_at IS NOT NULL;
     sql: "",
     up: (db) => ensureRevisitsColumns(db),
   },
+  {
+    version: 65,
+    // One project per repo (WAG-437). tasks.project is now the project key: the full location of the main
+    // checkout for a repo, else the folder name or topic as before. tasks.folder_project keeps the folder name a
+    // task had before it moved into a repo, so the move can be undone (C7). repo_worktrees is what the shims told
+    // the daemon: every known worktree path and the repo it belongs to. The daemon never reads a project folder.
+    sql: "",
+    up: (db) => {
+      const cols = db.query(`PRAGMA table_info(tasks)`).all() as { name: string }[];
+      if (!cols.some((c) => c.name === "folder_project")) db.exec(`ALTER TABLE tasks ADD COLUMN folder_project TEXT`);
+      db.exec(`
+CREATE TABLE IF NOT EXISTS repo_worktrees (
+  path TEXT PRIMARY KEY,
+  repo_root TEXT NOT NULL,
+  seen_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_repo_worktrees_root ON repo_worktrees(repo_root);
+CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project);
+`);
+    },
+  },
 ];
 
 // Migration 64 was changed in place before it shipped. A database that ran the first form has no item column,

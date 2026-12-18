@@ -73,8 +73,9 @@ struct HomeCardsTests {
 
     @Test func summaryLine() {
         let n1 = ask("n1", project: "a"), n2 = ask("n2", project: "b")
-        let w1 = ask("w1", project: "c", status: .waitingOnAgent, replyAt: "2026-10-06T11:00:00Z")
-        let w2 = ask("w2", project: "d", status: .waitingOnAgent, replyAt: "2026-10-06T11:00:00Z")
+        // WAG-437: each working agent counts. Two projects are two tasks.
+        let w1 = ask("w1", project: "c", status: .waitingOnAgent, replyAt: "2026-10-06T11:00:00Z", task: "tc")
+        let w2 = ask("w2", project: "d", status: .waitingOnAgent, replyAt: "2026-10-06T11:00:00Z", task: "td")
         let decided = ask("x", project: "e", status: .waitingOnAgent, replyAt: "2026-10-06T07:00:00Z")
         let overview = build([n1, n2, w1, w2, decided], active: [n1, n2, w1, w2])
         #expect(overview.summary == HomeCards.Summary(waiting: 2, inProgress: 2, decidedToday: 1))

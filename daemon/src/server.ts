@@ -98,6 +98,8 @@ import {
   ServiceRestartParams,
   ServiceStatusParams,
   SessionHelloParams,
+  SessionFoldersParams,
+  type RepoInfo,
   SessionNudgeParams,
   SessionNudgeResult,
   SessionSendPromptParams,
@@ -111,6 +113,7 @@ import {
   CodedError,
   ERROR_CODE_DATA_KEY,
 } from "./protocol";
+import { adoptRepo, adoptSessionTask, clean as cleanPath, type FolderAnswer } from "./repo-projects";
 import { linearKey, pidAlive, projectName, taskName } from "./sessions";
 import { clamp, plain, sessionContext } from "./sessions/context";
 import { ModRegistry } from "./sessions/live";
@@ -1428,13 +1431,48 @@ export function startRpcServer(opts: {
     return modStatus(taskId, taskId ? store.listTaskCases(taskId) : [], store.listCases("needs_you"));
   };
 
+  // WAG-437: the repos this daemon already moved the past asks of, by their worktree list. A keepalive hello
+  // with the same list does no work.
+  const adoptedRepos = new Map<string, string>();
+  // What shims said about past folders, per repo and spelling. A fact about the disk is good for a few hours.
+  const FOLDER_ANSWER_TTL_MS = 6 * 60 * 60 * 1000;
+  const folderAnswers = new Map<string, { answer: FolderAnswer; at: number }>();
+  const answersFor = (repo: string): Map<string, FolderAnswer> => {
+    const now = Date.now();
+    const out = new Map<string, FolderAnswer>();
+    for (const [key, v] of folderAnswers) {
+      if (now - v.at > FOLDER_ANSWER_TTL_MS) folderAnswers.delete(key);
+      else if (key.startsWith(`${repo}\n`)) out.set(v.answer.path, v.answer);
+    }
+    return out;
+  };
+  const repoWorktrees = (repo: string): string[] =>
+    (store.db.query(`SELECT path FROM repo_worktrees WHERE repo_root = ?`).all(repo) as { path: string }[]).map((r) => r.path);
+  const adoptNow = (root: string, worktrees: string[], gone: ReadonlySet<string> = new Set()) => {
+    const result = adoptRepo(store.db, root, worktrees, gone, answersFor(root));
+    return { moved: result.moved, check: [...result.check, ...result.resolve].slice(0, 200) };
+  };
+  const adoptRepoOnce = (repo: RepoInfo): { check?: string[]; moved: number } => {
+    const root = cleanPath(repo.root);
+    const signature = [...repo.worktrees].sort().join("\n");
+    if (adoptedRepos.get(root) === signature) return { moved: 0 };
+    try {
+      const result = adoptNow(root, repo.worktrees);
+      adoptedRepos.set(root, signature);
+      return { check: result.check, moved: result.moved };
+    } catch (err) {
+      console.error(`waggle: repo projects: ${err instanceof Error ? err.message : String(err)}`);
+      return { moved: 0 };
+    }
+  };
+
   const sessionHandlers = new Map<string, Handler>([
     [
       "session.hello",
       {
         params: SessionHelloParams,
         handle: (p, ctx) => {
-          const { session_id, cwd, branch, git_root, parent_pid, runtime, client_version, can_nudge, client_name, changes } =
+          const { session_id, cwd, branch, git_root, repo, parent_pid, runtime, client_version, can_nudge, client_name, changes } =
             p as SessionHelloParams;
           // A client newer than this daemon would send shapes this daemon
           // cannot serve, so refuse with a clear message instead of a bare
@@ -1453,6 +1491,10 @@ export function startRpcServer(opts: {
           sessionConns.set(session_id, ctx.socket);
           // HAIL-222: the shim reads the project folder, never the daemon. Keep its latest footprint.
           if (changes !== undefined) sessionChanges.set(session_id, changes);
+          // WAG-437: a hello that names a repo moves that repo's past asks. A failure here never breaks the hello.
+          const adopted = repo ? adoptRepoOnce(repo) : { moved: 0 };
+          const check = adopted.check;
+          let movedAsks = adopted.moved > 0;
           const existing = store.findSession(session_id);
           // A hello that brings a session back (or starts it) is the start of work, not a keepalive.
           if (!existing || existing.state !== "live") sessionActivity.set(session_id, Date.now());
@@ -1468,6 +1510,15 @@ export function startRpcServer(opts: {
               return { session_id, task_id: store.sessionTaskId(session_id) ?? "" };
             }
             if (parent_pid > 1 && parent_pid !== recorded) store.setSessionPid(session_id, parent_pid);
+            // WAG-437: a session whose first hello had no repo (git was slow) gets its project on a later hello.
+            const ownTask = store.sessionTaskId(session_id);
+            if (repo && ownTask) {
+              try {
+                if (adoptSessionTask(store.db, ownTask, cleanPath(repo.root))) movedAsks = true;
+              } catch (err) {
+                console.error(`waggle: repo projects: ${err instanceof Error ? err.message : String(err)}`);
+              }
+            }
             store.setSessionCanNudge(session_id, can_nudge === true);
             if (client_name !== undefined) store.setSessionClientName(session_id, client_name);
             store.setSessionState(session_id, "live");
@@ -1476,11 +1527,15 @@ export function startRpcServer(opts: {
             store.touchSessionLastSeen(session_id);
             const taskId = store.sessionTaskId(session_id);
             if (!taskId) throw new RpcError(-32000, "session has no task");
-            return { session_id, task_id: taskId };
+            // WAG-437: the app reads the projects again after a move, with an event that exists.
+            if (movedAsks) store.emitSessionStateChanged(session_id);
+            return { session_id, task_id: taskId, ...(check?.length ? { check_folders: check } : {}) };
           }
           const task = store.createTask({
             name: taskName(branch ?? null, cwd),
-            project: projectName(git_root ?? null, cwd),
+            // WAG-437: a repo is one project, named by the location of its main checkout.
+            project: repo ? cleanPath(repo.root) : projectName(git_root ?? null, cwd),
+            folder_project: repo ? projectName(git_root ?? null, cwd) : null,
             linear_key: linearKey(branch ?? null),
           });
           store.createSession(task.id, {
@@ -1494,7 +1549,26 @@ export function startRpcServer(opts: {
             // Only an explicit null means no git root; an older shim omits git_root (HAIL-163).
             no_git: git_root === null,
           });
-          return { session_id, task_id: task.id };
+          if (movedAsks) store.emitSessionStateChanged(session_id);
+          return { session_id, task_id: task.id, ...(check?.length ? { check_folders: check } : {}) };
+        },
+      },
+    ],
+    [
+      "session.folders",
+      {
+        params: SessionFoldersParams,
+        handle: (p, ctx) => {
+          const session = requireSession(store, ctx.conn);
+          const { repo_root, gone, answers } = p as SessionFoldersParams;
+          const repo = cleanPath(repo_root);
+          const now = Date.now();
+          for (const a of answers ?? []) folderAnswers.set(`${repo}\n${cleanPath(a.path)}`, { answer: { ...a, path: cleanPath(a.path), real: cleanPath(a.real) }, at: now });
+          const known = repoWorktrees(repo);
+          if (known.length === 0) return { moved: 0 };
+          const result = adoptNow(repo, known, new Set((gone ?? []).map(cleanPath)));
+          if (result.moved > 0) store.emitSessionStateChanged(session.sessionId);
+          return { moved: result.moved, ...(result.check.length > 0 ? { check: result.check } : {}) };
         },
       },
     ],

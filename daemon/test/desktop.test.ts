@@ -383,7 +383,8 @@ describe("topic outside git", () => {
     const c = store.getCase(
       caseIdOf(await client.callTool({ name: "waggle_ask", arguments: { ...question, topic: "Some topic" } })),
     )!.case;
-    expect(c.project).toBe("omea-web");
+    // WAG-437: a repo is named by the location of its main checkout.
+    expect(c.project.endsWith("/omea-web")).toBe(true);
     expect(c.task_name).not.toBe("Some topic");
   });
 

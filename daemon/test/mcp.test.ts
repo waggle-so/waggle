@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { Database } from "bun:sqlite";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -602,8 +602,105 @@ describe("waggle mcp", () => {
     const result = await client.callTool({ name: "waggle_ask", arguments: question });
     const caseId = extractCaseId(textOf(result));
 
-    expect(store.getCase(caseId)!.case.project).toBe("omea-web");
+    // WAG-437: a repo is named by the location of its main checkout. The folder name is the last part.
+    expect(store.getCase(caseId)!.case.project).toBe(join(realpathSync(repo)));
+    expect(store.getCase(caseId)!.case.project.endsWith("/omea-web")).toBe(true);
   });
+
+  test("two worktrees of one repo are one project, and a gone worktree of the repo moves (WAG-437)", async () => {
+    const { home: tmpRoot, store } = setup();
+    const home = realpathSync(tmpRoot);
+    const repo = join(home, "waggle");
+    mkdirSync(repo, { recursive: true });
+    const g = (...a: string[]) => spawnSync("git", ["-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...a]);
+    g("init", "-q", "-b", "main");
+    writeFileSync(join(repo, "a.txt"), "a");
+    g("add", ".");
+    g("commit", "-q", "-m", "x");
+    const wt = join(home, "wt", "WAG-9");
+    g("worktree", "add", "-q", "-b", "feat", wt);
+    mkdirSync(join(wt, "src"), { recursive: true });
+    // A past ask of a worktree that is gone, as an older shim named it.
+    const gone = store.createTask({ name: "gone", project: "WAG-8" });
+    store.createSession(gone.id, { id: "sess-gone", cwd: join(home, "wt", "WAG-8"), branch: null, pid: 1 });
+
+    const a = await startShim(tmpRoot, "sess-main", repo, { KNOCK_ASK_WAIT_MS: "300" });
+    const b = await startShim(tmpRoot, "sess-wt", join(wt, "src"), { KNOCK_ASK_WAIT_MS: "300" });
+    const ida = extractCaseId(textOf(await a.client.callTool({ name: "waggle_ask", arguments: question })));
+    const idb = extractCaseId(textOf(await b.client.callTool({ name: "waggle_ask", arguments: question })));
+    expect(store.getCase(ida)!.case.project).toBe(realpathSync(repo));
+    expect(store.getCase(idb)!.case.project).toBe(realpathSync(repo));
+    // The shim checked the folder and told the daemon it is gone.
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && (store.db.query(`SELECT project FROM tasks WHERE id = ?`).get(gone.id) as { project: string }).project === "WAG-8") {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect((store.db.query(`SELECT project, folder_project FROM tasks WHERE id = ?`).get(gone.id) as { project: string; folder_project: string })).toEqual({
+      project: realpathSync(repo),
+      folder_project: "WAG-8",
+    });
+  }, 20000);
+
+  test("a past folder reached through a link moves, and so does a link to the main checkout (WAG-437)", async () => {
+    const { home: tmpRoot, store } = setup();
+    const home = realpathSync(tmpRoot);
+    const repo = join(home, "waggle");
+    mkdirSync(repo, { recursive: true });
+    const g = (...a: string[]) => spawnSync("git", ["-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...a]);
+    g("init", "-q", "-b", "main");
+    writeFileSync(join(repo, "a.txt"), "a");
+    g("add", ".");
+    g("commit", "-q", "-m", "x");
+    mkdirSync(join(home, "paradev", "worktrees", "knock"), { recursive: true });
+    g("worktree", "add", "-q", "-b", "feat", join(home, "paradev", "worktrees", "knock", "live"));
+    symlinkSync(join(home, "paradev"), join(home, "superset"));
+    symlinkSync(repo, join(home, "knock"));
+    const mk = (name: string, cwd: string) => {
+      const t = store.createTask({ name, project: name });
+      store.createSession(t.id, { id: `sess-${name}`, cwd, branch: null, pid: 1 });
+      return t.id;
+    };
+    const viaLink = mk("frag", join(home, "superset", "worktrees", "knock", "frag"));
+    const mainLink = mk("knock", join(home, "knock"));
+    const a = await startShim(tmpRoot, "sess-main", repo, { KNOCK_ASK_WAIT_MS: "300" });
+    await a.client.callTool({ name: "waggle_ask", arguments: question });
+    const projectOf = (id: string) => (store.db.query(`SELECT project FROM tasks WHERE id = ?`).get(id) as { project: string }).project;
+    await waitFor(() => projectOf(viaLink) !== "frag" && projectOf(mainLink) !== "knock");
+    expect(projectOf(viaLink)).toBe(repo);
+    expect(projectOf(mainLink)).toBe(repo);
+  }, 20000);
+
+  test("a git that was too slow at the start: a later hello brings the project (WAG-437)", async () => {
+    const { home: tmpRoot, store } = setup();
+    const home = realpathSync(tmpRoot);
+    const repo = join(home, "waggle");
+    mkdirSync(repo, { recursive: true });
+    const g = (...a: string[]) => spawnSync("git", ["-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...a]);
+    g("init", "-q", "-b", "main");
+    writeFileSync(join(repo, "a.txt"), "a");
+    g("add", ".");
+    g("commit", "-q", "-m", "x");
+    // A git that sleeps on its first `worktree list`, past the limit of the shim, and works after that.
+    const realGit = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
+    const bin = join(home, "bin");
+    mkdirSync(bin, { recursive: true });
+    const flag = join(home, "slow-once");
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/bash\nif [[ "$*" == *"worktree list"* && ! -f "${flag}" ]]; then touch "${flag}"; sleep 4; fi\nexec "${realGit}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const a = await startShim(tmpRoot, "sess-slow", repo, {
+      KNOCK_ASK_WAIT_MS: "300",
+      KNOCK_SHIM_KEEPALIVE_MS: "300",
+      PATH: `${bin}:${process.env.PATH}`,
+    });
+    const id = extractCaseId(textOf(await a.client.callTool({ name: "waggle_ask", arguments: question })));
+    // The ask did not wait for git: the folder name is the project at first.
+    expect(store.getCase(id)!.case.project).toBe("waggle");
+    await waitFor(() => store.getCase(id)!.case.project === repo, 15000);
+    expect(store.getCase(id)!.case.project).toBe(repo);
+  }, 30000);
 
   test("a validation failure names the missing field and creates no case", async () => {
     const { home, cwd, store } = setup();

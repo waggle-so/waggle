@@ -60,7 +60,7 @@ Waggle.app (SwiftUI) ───────────────────�
 | Noun | Meaning |
 |---|---|
 | task | One agent run. In the MVP, one Claude Code session. Named from a Linear key in the branch (`ome-412-x` → `OME-412`), else the branch, else the cwd folder. |
-| project | The git root folder name from the hello's `git_root`, else the cwd folder name as a string. A tag only. |
+| project | The `tasks.project` text. For a repo it is the full location of the main checkout, from the hello's `repo.root` (WAG-437, "One project per repo"). Else the git root folder name from `git_root`, else the cwd folder name, or the topic. The display name is its last folder. |
 | case (UI: "ask") | One blocking `question` or `review` from a task. |
 | revision | One immutable copy of a case's artifact. Starts at 1. A new revision never moves old comments. |
 | capture | A frozen image of one revision, taken in Comment mode. Comments anchor to a capture. |
@@ -2757,9 +2757,73 @@ Test overrides: `KNOCK_TELEGRAM_BASE_URL`, `KNOCK_SLACK_BASE_URL`, `KNOCK_SLACK_
 defines `KNOCK_DEV_BUILD=true`). `bun run build:release`, used by `scripts/release.sh` and `scripts/build-local.sh`,
 leaves it out: that daemon ignores all five. Unit tests pass fakes to the connector constructors and never use these variables.
 
+## One project per repo (WAG-437)
+
+Decision: `docs/decisions/2026-12-18-one-project-per-repo.md` (C1 to C11).
+
+A project is the `tasks.project` text. For a repo it is the full location of the main checkout. All worktrees of
+the repo, and its main checkout, give the same text (C1). Two repos with one folder name give two texts (C2). The
+display name is the last folder of the text. The app and the connectors work it out. Nothing merges projects by
+display name for a repo. A submodule is its own repo (C3). Work outside git, and a topic, keep the folder name or
+the topic as the text.
+
+- `session.hello.repo` (optional, additive): `{ root, worktrees }`. `root` is the main checkout, absolute. For a
+  bare repo it is the bare folder, or its parent when the bare folder is named `.bare` or `.git`. `worktrees` holds
+  the paths of all worktrees, the main checkout too (at most 500). The shim runs one `git worktree list --porcelain`
+  per start, in the background, with a limit of 1.5 s. It sends no `repo` when git fails, is slow, or cwd is not
+  in a repo. A submodule lists its git folder, so the shim uses its own `--show-toplevel`. An older shim sends no
+  `repo`: the folder name is the project, as before (C10). `git_root` is still sent.
+- The daemon never runs git and never reads a project folder (C4). It stores what the shim sent in
+  `repo_worktrees (path, repo_root, seen_at)`.
+- A hello that names a repo, new session or known one, moves the past asks of that repo in one transaction
+  (`adoptRepo`, `daemon/src/repo-projects.ts`). The move sets `tasks.project` to the repo root and keeps the old text in
+  `tasks.folder_project` (C7). The `tasks.folder_project` of a new task from a hello with a repo is its folder
+  name. A hello with the same worktree list, in the same daemon run, does no work. After a move nothing is left to
+  move, so a second hello changes nothing.
+- The C5 rule. A task moves when the nearest folder above its session cwd, with the task's old project name, is
+  (1) a worktree in the list of this repo, or (2) a folder that is gone, in a shared folder where all known
+  worktrees belong to this one repo, at least one is beside it, and no main checkout of any repo is inside the
+  shared folder, directly or deeper. Tasks of topics (`owner_session_id` set) and of sessions with `no_git` do not
+  move. A prefix match is never used: `/a/repo-2` is not in `/a/repo`.
+- Links (WAG-437 round 2). Two spellings of one folder are one folder (`~/.superset` is a link to `~/.paradev`).
+  The shim follows every link, never the daemon. The `repo.root` and `repo.worktrees` of `session.hello` are real
+  paths. A path that is gone resolves by its nearest existing parent, plus the missing names.
+- The daemon cannot read the disk (AC5). `session.hello` returns `check_folders` (at most 200): past work folders it
+  cannot place. They are the folders that pass every test of rule (2) except "is it gone", and every other past folder
+  that no listed worktree names (it may be a link). The shim answers with
+  `session.folders { repo_root, answers[] }`. Each answer is `{ path, real, gone, skipped?, foreign? }`: the folder as
+  the old session spelled it, its real path, if it is gone, if the shim did not look (C11), and if a folder beside it
+  on disk holds a checkout of another repo, or one the shim cannot place. The result is `{ moved, check? }`: `check` is
+  the next batch, and the shim repeats up to 10 rounds. The old `{ repo_root, gone[] }` form still works.
+- The daemon applies C5 on the real path. A folder that exists moves only when its real path is a listed worktree
+  (a link to another repo does not move, nor does an existing folder that is no worktree). A folder that is gone moves
+  by rule (2) on its real path, unless `foreign`. A `skipped` folder never moves. No answer means no move. Answers
+  are kept in memory for 6 hours, for each repo and spelling.
+- C11 filter, one function (`mayLook` in `daemon/src/sessions/repo.ts`): the shim never looks at a folder inside
+  `~/Desktop`, `~/Documents` or `~/Downloads`, unless the repo of the session is inside that same one. A link is
+  followed one name at a time, so a link to such a folder is refused before it is read.
+- Order of hellos (AC9). Two repos can keep worktrees in one shared folder. The `foreign` fact closes the hole where
+  the first repo to connect would take the asks of a gone folder: the shim lists the folders beside it and reads the
+  `.git` of each one level down.
+- A session whose first hello had no `repo` (git was slow or failed) tries git again on its next keepalive hellos
+  (up to 5 times, 5 s limit each, in the background, so no ask waits). A later hello with `repo` moves the task of
+  that session into the project at once, also when the worktree list did not change.
+- When a hello or `session.folders` moves asks, the daemon emits `session.state_changed` (an event that exists). The
+  app reads the sessions and the case lists again, so the Working list shows the new project with no restart.
+- A project text that starts with `/` always shows as its last folder, also with spaces (`/Users/jane/My App` shows
+  `My App`): `workName` in the daemon and `ProjectName.display` in the app.
+- Themes and the "Also write to docs/decisions/" switch of the old names are copied to the repo, once, when the repo
+  has none (the first old name that has some). The old name keeps its own.
+- `sessions.list`, `cases.list` and `case.get` carry the project text as before: a path for a repo. `project.get`,
+  `project.decisions`, `project.set_repo_records`, `questions.list` and `revisits` take and compare that text.
+- The Mac app: the Working list has one row for each working session (C9), from a live session that is busy or holds
+  an answer, or from a task with an ask the agent holds and no live session. Row title: the session title, else
+  the project name. Meta line: `<project> · <doing now> · <time>`. "Working on your answer: ..." goes to the session
+  that asked. A session that needs you is in Needs you, not Working. The section count equals the number of rows.
+
 ## Project page (WAG-260)
 
-A project is the `tasks.project` tag. Migration 35 adds `project_themes` and `project_prefs`.
+A project is the `tasks.project` text (a repo location since WAG-437). Migration 35 adds `project_themes` and `project_prefs`.
 
 - `project.get { project }`: `decisions`, `comments`, `last_decision_at`, `repo_records`, `themes`.
 - `project.decisions { project, limit = 50, offset = 0 }`: `{ items, total }`, newest first. Each item also has `standing` (`stands` or `replaced`), `replaced_by` (the current decision, or `null`) and `earlier` (the decisions before it in its chain, newest first), from the same daemon code as `case.get` ("Decisions that stand"). A decision is counted when the newest non-failed, non-superseded decision reply of its case has a pick in any shape: `choice`, `choices`, point `answers` or `item_answers` (one, many or written). A reply with a note and no pick is "keep talking", not a decision. An ask with 2 or more decisions gives one item for each answered item, with `item_id`, `ask_title`, and an `id` that is unique for each decision (`case_id`, or `case_id#item_id`). `total`, `limit`, `offset` and `project.get` stats count decisions in the same way. Dismissed and withdrawn cases do not count. `why` is the reply note, else the `recommendation_why` of the option set the reply chose from.
