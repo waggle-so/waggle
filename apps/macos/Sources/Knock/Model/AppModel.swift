@@ -1011,6 +1011,25 @@ final class AppModel: ObservableObject {
         if let target = answeredCases.first ?? waitingOnAgentCases.first { await open(caseId: target.id, source: .queue) }
     }
 
+    /// Evidence only (WAG-436): `KNOCK_EVIDENCE_OPEN_CASE_AFTER=<case id>,<seconds>` opens that case after the delay,
+    /// as a click on its row does. `KNOCK_EVIDENCE_OPEN_PROJECT=<project>,<seconds>` opens the project page.
+    func presentEvidenceOpenCaseIfRequested(environment: [String: String] = ProcessInfo.processInfo.environment) async {
+        if let raw = environment["KNOCK_EVIDENCE_OPEN_CASE_AFTER"] {
+            let parts = raw.split(separator: ",").map(String.init)
+            if parts.count == 2, let seconds = Double(parts[1]) {
+                try? await Task.sleep(for: .seconds(seconds))
+                await open(caseId: parts[0], source: .queue)
+            }
+        }
+        if let raw = environment["KNOCK_EVIDENCE_OPEN_PROJECT"] {
+            let parts = raw.split(separator: ",").map(String.init)
+            if parts.count == 2, let seconds = Double(parts[1]) {
+                try? await Task.sleep(for: .seconds(seconds))
+                openProjectPage(parts[0])
+            }
+        }
+    }
+
     /// Pure next-case selection rule (Contract "Next ask"): the case below
     /// `caseId` in `cases`' own order, else the one above, else `nil` - when
     /// `caseId` has no neighbour on either side, or is not in `cases` at all.
