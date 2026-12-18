@@ -223,6 +223,12 @@ Use revisits when the human already decided something and you now think it must 
 to the case_id of that earlier decision. The case can be from another task or session, but it must
 be in the same project. It must have a decision.
 
+To find the value, call waggle_guide with topic project. Each decision there has a Revisits line. Copy it.
+
+An ask with several decisions needs the item too. Send revisits as { case_id, item_id } to change one
+decision. If you send only the case_id of such an ask, Waggle refuses. The error lists the item ids with
+their questions. Send again with one of them. The other decisions of that ask keep standing.
+
 The old decision stays standing. It shows Replaced only after the human decides your new ask. If the
 human dismisses the new ask or does not pick, nothing changes. Waggle does not close or edit the old
 case.
@@ -240,8 +246,8 @@ right
     waggle_ask({ ..., title: "Should Sharing stay off by default?",
                  revisits: "c_01J..." })
 
-Waggle refuses an unknown case_id, a case of another project and a case with no decision. It makes
-no case. Fix the case_id and send again.
+Waggle refuses an unknown case_id, a case of another project, a case with no decision, a case_id of an
+ask with several decisions, and an item_id that does not match. It makes no case. Fix the case_id and send again.
 
 ## sources: show where a claim comes from
 

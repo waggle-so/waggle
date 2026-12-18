@@ -167,7 +167,7 @@ describe("revisits", () => {
     });
     expect(text).toContain("New? Detailed");
     expect(text).not.toContain("Old? Compact");
-    expect(text).toContain("This replaced: Old?");
+    expect(text).toContain("This replaced: Compact");
     expect(store.projects.decisions("waggle", 10, 0, { standingOnly: true }).total).toBe(1);
   });
 

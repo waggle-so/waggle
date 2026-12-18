@@ -229,7 +229,7 @@ Input:
   "session_title": "string, 1..60 chars after trim, optional (WAG-279)",
   "follows": "c_01J...",
   "replaces": "c_01J...",
-  "revisits": "c_01J... (WAG-436, optional)"
+  "revisits": "c_01J... or { case_id, item_id } (WAG-436, optional)"
 }
 ```
 
@@ -466,11 +466,16 @@ case is created):
   same way as `follows` (exists, belongs to the same task); otherwise the daemon rejects the ask
   (RPC `-32008`) and creates no case, and the named case is never withdrawn. Stored as the case's
   `replaces_case_id`, nullable, set only at creation. See "Replacing an ask" below.
-- `revisits` (WAG-436) is optional: the `case_id` of an earlier decision that this ask may change. Unlike
+- `revisits` (WAG-436) is optional: the earlier decision that this ask may change. Send the `case_id`, or
+  `{ case_id, item_id }` for one decision of an ask with several decisions. Unlike
   `follows` and `replaces`, the case may belong to another task or session, but it must belong to the same
   project. The daemon refuses an unknown case, a case of another project and a case with no decision (RPC
-  `-32015`, `revisits_case_invalid`), and writes nothing. Stored as `cases.revisits_case_id` (migration 64),
-  nullable, set only at creation. The older case is never closed, withdrawn or changed. See "Decisions that
+  `-32015`, `revisits_case_invalid`), and writes nothing. It also refuses a plain `case_id` that names an ask
+  with 2 or more decisions (the error lists the item ids with their questions, so the agent can send again),
+  an unknown `item_id`, an `item_id` with no answer, and an `item_id` on a one-decision ask that does not
+  match its item. Stored as `cases.revisits_case_id` and `cases.revisits_item_id` (migration 64, nullable, set
+  only at creation; the item id is null for an ask with one decision). A database that ran the first form of
+  migration 64 gets the item column on open. The older case is never closed, withdrawn or changed. See "Decisions that
   stand" below.
 
 Behaviour: create the case, then wait for a reply for at most the session's wait (HAIL-181). `KNOCK_ASK_WAIT_MS` overrides it.
@@ -2121,8 +2126,8 @@ no extra call:
   or `null`. Set only at creation by `waggle_ask`'s `follows`; the app shows a "Follow-up to: <earlier
   title>" line linking to that case, with a recap of its answer, and groups the follow-up under its
   earlier ask in the queue with a small indent.
-- `revisits_case_id` (WAG-436) is the `case_id` of the earlier decision this ask may change. Absent when the
-  ask has none. Old apps ignore it.
+- `revisits_case_id` and `revisits_item_id` (WAG-436) are the earlier decision this ask may change. Absent
+  when the ask has none. Old apps ignore them.
 - `replaces_case_id` (HAIL-44) is the `case_id` of the earlier ask this one replaces, or `null`. Set
   only at creation by `waggle_ask`'s `replaces`; the app shows a "Replaces: <earlier title>" line
   linking to that case, with a recap of its answer when it had one before it was withdrawn (see
@@ -2757,7 +2762,7 @@ leaves it out: that daemon ignores all five. Unit tests pass fakes to the connec
 A project is the `tasks.project` tag. Migration 35 adds `project_themes` and `project_prefs`.
 
 - `project.get { project }`: `decisions`, `comments`, `last_decision_at`, `repo_records`, `themes`.
-- `project.decisions { project, limit = 50, offset = 0 }`: `{ items, total }`, newest first. Each item also has `standing` (`stands` or `replaced`), `replaced_by` (the current decision, or `null`) and `earlier` (the decisions before it in its chain, newest first), from the same daemon code as `case.get` ("Decisions that stand"). A case counts once, when its newest non-failed, non-superseded decision reply has a choice. Dismissed and withdrawn cases do not count. `why` is the reply note, else the `recommendation_why` of the option set the reply chose from.
+- `project.decisions { project, limit = 50, offset = 0 }`: `{ items, total }`, newest first. Each item also has `standing` (`stands` or `replaced`), `replaced_by` (the current decision, or `null`) and `earlier` (the decisions before it in its chain, newest first), from the same daemon code as `case.get` ("Decisions that stand"). A decision is counted when the newest non-failed, non-superseded decision reply of its case has a pick in any shape: `choice`, `choices`, point `answers` or `item_answers` (one, many or written). A reply with a note and no pick is "keep talking", not a decision. An ask with 2 or more decisions gives one item for each answered item, with `item_id`, `ask_title`, and an `id` that is unique for each decision (`case_id`, or `case_id#item_id`). `total`, `limit`, `offset` and `project.get` stats count decisions in the same way. Dismissed and withdrawn cases do not count. `why` is the reply note, else the `recommendation_why` of the option set the reply chose from.
 - `project.theme_toggle { id, enabled }` and `project.set_repo_records { project, enabled }`.
 - MCP `waggle_themes { action: "propose", themes: [{ text, evidence_count, quotes[≤3] }] }` (at most 8; alias `knock_themes`). The daemon merges by case-insensitive exact or prefix text and never turns an off theme on.
 - `waggle_guide` topic `project`: the last 10 decisions, the ON themes, the `docs/decisions/` instruction when the switch is on, and, when themes are stale (none proposed yet, or more than 20 new comments since), the last 50 comments. A comment is a pin on a reply or the note of a decision reply.
@@ -2774,10 +2779,17 @@ decision replaces it. Nothing is stored: the daemon works the state out on each 
 - A decision is Replaced when an ask with `revisits` naming it has a decision. The ask is still open, or
   was dismissed, withdrawn, overtaken or closed in chat with no pick: the old decision still stands. A
   reopened or changed answer moves the mark back at once, because the state is read, not stored.
+- An ask with 2 or more decisions has one state for each decision. `case.get` returns `item_standings`
+  (item id to Standing) and no `standing`. Replacing one decision leaves the others standing. When the new ask
+  has several decisions, the link goes to the ask (`replaced_by` has `item_id` null and the ask title as pick).
+- A decision ref (`DecisionRef`) holds `case_id`, `item_id` (null for a one-decision ask and for a whole ask),
+  `title` (the question), `pick` (a short title of the pick) and `decided_at`.
 - A chain follows the links: A, B revisits A, C revisits B. A leads to the current decision C. When two
   decided asks revisit one case, the newest decision is the next one.
 - `case.get` returns `standing` for a case with a decision: `{ state, decided_at, replaced_by, replaced, history }`.
   `replaced_by` is the current decision (`case_id`, `title`, `decided_at`) and `decided_at` is the date it
   replaced the older ones. `replaced` is the direct earlier decision. `history` is the whole chain, oldest
   first, when it has 2 or more decisions. The older case keeps its answer, artifacts and record.
-- `waggle_guide` topic `project` lists only the decisions that stand, each with one line "This replaced:".
+- `waggle_guide` topic `project` lists only the decisions that stand, each with one line "This replaced:" and one line "Revisits:". The Revisits value is what the agent sends in
+  `revisits`: the `case_id`, or `{"case_id":"...","item_id":"..."}` for one decision of an ask with several. One
+  line at the top of the list says how to use it.

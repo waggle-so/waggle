@@ -1107,7 +1107,11 @@ export type KnockSettingsResult = z.infer<typeof KnockSettingsResult>;
 
 // --- Project page (WAG-260) ---
 export const ProjectDecision = z.object({
+  // WAG-436: unique for each decision (an ask with several decisions gives one record for each).
+  id: z.string().optional(),
   case_id: z.string(),
+  item_id: z.string().nullable().optional(),
+  ask_title: z.string().nullable().optional(),
   question: z.string(),
   decided_at: z.string(),
   pick: z.string(),

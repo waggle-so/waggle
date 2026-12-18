@@ -416,6 +416,8 @@
       "latest_reply_answer_text": "Choice: a (Compact: one screen, fewer fields)\nThe human chose this option WITH CHANGES. Apply the changes in the message below before you continue. Do not ask for the same approval again.\nMessage: Keep it small."
      },
      "standing": {
+      "pick": "Compact",
+      "note": "Keep it small.",
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -1245,6 +1247,8 @@
       "latest_reply_answer_text": "Choices: x, z\n- x: Billing\n- z: Sync"
      },
      "standing": {
+      "pick": "Billing, Sync",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -1979,6 +1983,8 @@
       "latest_reply_answer_text": "Choice: approve (Approve: ship it as it is)\nThe human chose this option WITH CHANGES. Apply the changes in the message below before you continue. Do not ask for the same approval again.\nMessage: Ship it."
      },
      "standing": {
+      "pick": "Approve",
+      "note": "Ship it.",
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -2800,6 +2806,8 @@
       "latest_reply_answer_text": "Choice: fix (Needs a fix)\nThe human chose this option WITH CHANGES. Apply the changes in the message below before you continue. Do not ask for the same approval again.\nMessage: Fix the title."
      },
      "standing": {
+      "pick": "Needs a fix",
+      "note": "Fix the title.",
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -3282,6 +3290,8 @@
       "latest_reply_answer_text": "Choice: a (People who just installed Waggle)"
      },
      "standing": {
+      "pick": "New users",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -3593,6 +3603,8 @@
       "latest_reply_answer_text": "Choice: a (People who just installed Waggle)"
      },
      "standing": {
+      "pick": "New users",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -3973,6 +3985,8 @@
       "latest_reply_answer_text": "Choice: x (A step by step wizard)"
      },
      "standing": {
+      "pick": "Wizard",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -4386,6 +4400,8 @@
       "latest_reply_answer_text": "Choice: x (A step by step wizard)"
      },
      "standing": {
+      "pick": "Wizard",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -4875,6 +4891,8 @@
       "latest_reply_answer_text": "Choice: go (Go)"
      },
      "standing": {
+      "pick": "Go",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -5363,6 +5381,8 @@
       "latest_reply_answer_text": "Choice: go (Go)"
      },
      "standing": {
+      "pick": "Go",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -6183,6 +6203,35 @@
       "created_at": "<ts>",
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Answers:\nQ1 · point 1: Yes, split\nQ1 · point 2: Talk with the team\nQ2 · point 1: No"
+     },
+     "item_standings": {
+      "q1/p1": {
+       "pick": "Yes, split",
+       "note": null,
+       "state": "stands",
+       "decided_at": "<ts>",
+       "replaced_by": null,
+       "replaced": null,
+       "history": []
+      },
+      "q1/p2": {
+       "pick": "Talk with the team",
+       "note": null,
+       "state": "stands",
+       "decided_at": "<ts>",
+       "replaced_by": null,
+       "replaced": null,
+       "history": []
+      },
+      "q2/p1": {
+       "pick": "No",
+       "note": null,
+       "state": "stands",
+       "decided_at": "<ts>",
+       "replaced_by": null,
+       "replaced": null,
+       "history": []
+      }
      },
      "task": {
       "id": "t_<id>",
@@ -7085,6 +7134,8 @@
       "latest_reply_answer_text": "Choice: c (Compact with billing)"
      },
      "standing": {
+      "pick": "Compact with billing",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -7528,6 +7579,8 @@
       "latest_reply_answer_text": "Choice: request_changes (Request changes: use my comments)\nMessage: Add a section."
      },
      "standing": {
+      "pick": "Request changes",
+      "note": "Add a section.",
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -7754,6 +7807,8 @@
       "latest_reply_answer_text": "Choice: request_changes (Request changes: use my comments)\nMessage: Add a section."
      },
      "standing": {
+      "pick": "Request changes",
+      "note": "Add a section.",
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -8173,6 +8228,8 @@
       "latest_reply_answer_text": "Choice: a (Compact)"
      },
      "standing": {
+      "pick": "Compact",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -8379,6 +8436,8 @@
       "latest_reply_answer_text": "Choice: a (Compact)"
      },
      "standing": {
+      "pick": "Compact",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -9582,6 +9641,8 @@
       "latest_reply_answer_text": "Choice: b (Card B)"
      },
      "standing": {
+      "pick": "Card B",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -10132,6 +10193,8 @@
       "latest_reply_answer_text": "Choice: a (Compact: one screen, fewer fields)\nNote: Keep it small"
      },
      "standing": {
+      "pick": "Compact",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -10481,6 +10544,8 @@
       "latest_reply_answer_text": "Choice: a (Compact: one screen, fewer fields)\nNote: Keep it small"
      },
      "standing": {
+      "pick": "Compact",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -10864,6 +10929,8 @@
       "latest_reply_answer_text": "Choice: a (Compact: one screen, fewer fields)\nNote: Keep it small"
      },
      "standing": {
+      "pick": "Compact",
+      "note": null,
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -12213,6 +12280,35 @@
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Answers:\nItem 1 (Which layout?): a (Compact) · note: keep it small\nItem 2 (Which areas?): x (Cart), z (Profile)\nItem 3 (Any other idea?): Ship in two steps"
      },
+     "item_standings": {
+      "layout": {
+       "pick": "Compact",
+       "note": "keep it small",
+       "state": "stands",
+       "decided_at": "<ts>",
+       "replaced_by": null,
+       "replaced": null,
+       "history": []
+      },
+      "areas": {
+       "pick": "Cart, Profile",
+       "note": null,
+       "state": "stands",
+       "decided_at": "<ts>",
+       "replaced_by": null,
+       "replaced": null,
+       "history": []
+      },
+      "free": {
+       "pick": "Ship in two steps",
+       "note": null,
+       "state": "stands",
+       "decided_at": "<ts>",
+       "replaced_by": null,
+       "replaced": null,
+       "history": []
+      }
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -12818,6 +12914,15 @@
       "created_at": "<ts>",
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Answers:\nQ1 · point 1: Yes"
+     },
+     "standing": {
+      "pick": "Yes",
+      "note": null,
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -13499,6 +13604,8 @@
       "latest_reply_answer_text": "Choice: request_changes (Request changes: use my comments)\nMessage: Fix the title."
      },
      "standing": {
+      "pick": "Request changes",
+      "note": "Fix the title.",
       "state": "stands",
       "decided_at": "<ts>",
       "replaced_by": null,
@@ -13866,6 +13973,15 @@
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Message: Call it Comb."
      },
+     "standing": {
+      "pick": "Call it Comb.",
+      "note": null,
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -14034,6 +14150,15 @@
       "created_at": "<ts>",
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Message: Call it Comb."
+     },
+     "standing": {
+      "pick": "Call it Comb.",
+      "note": null,
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",

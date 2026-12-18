@@ -1682,18 +1682,26 @@ CREATE INDEX idx_cases_auto_at ON cases(auto_at) WHERE auto_at IS NOT NULL;
   {
     version: 64,
     // A decision says if it still stands (WAG-436). cases.revisits_case_id = the earlier decision of the same
-    // project that this ask may change. The state of a decision is never stored: the daemon works it out on read.
+    // project that this ask may change. cases.revisits_item_id = which decision of an ask with several decisions
+    // (NULL for an ask with one). The state of a decision is never stored: the daemon works it out on read.
     // Additive: old rows keep NULL.
     sql: "",
-    up: (db) => {
-      const cols = db.query(`PRAGMA table_info(cases)`).all() as { name: string }[];
-      if (!cols.some((c) => c.name === "revisits_case_id")) {
-        db.exec(`ALTER TABLE cases ADD COLUMN revisits_case_id TEXT REFERENCES cases(id)`);
-      }
-      db.exec(`CREATE INDEX IF NOT EXISTS idx_cases_revisits ON cases(revisits_case_id) WHERE revisits_case_id IS NOT NULL`);
-    },
+    up: (db) => ensureRevisitsColumns(db),
   },
 ];
+
+// Migration 64 was changed in place before it shipped. A database that ran the first form has no item column,
+// so this runs after the loop too. It adds what is missing and touches nothing else.
+function ensureRevisitsColumns(db: Database): void {
+  const cols = db.query(`PRAGMA table_info(cases)`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === "revisits_case_id")) {
+    db.exec(`ALTER TABLE cases ADD COLUMN revisits_case_id TEXT REFERENCES cases(id)`);
+  }
+  if (!cols.some((c) => c.name === "revisits_item_id")) {
+    db.exec(`ALTER TABLE cases ADD COLUMN revisits_item_id TEXT`);
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_cases_revisits ON cases(revisits_case_id) WHERE revisits_case_id IS NOT NULL`);
+}
 
 export function migrate(db: Database): void {
   const row = db.query("PRAGMA user_version").get() as { user_version: number };
@@ -1713,4 +1721,5 @@ export function migrate(db: Database): void {
     if (migration.recreatesReferencedTable) db.exec("PRAGMA foreign_keys = ON");
     version = migration.version;
   }
+  if (version >= 64) ensureRevisitsColumns(db);
 }

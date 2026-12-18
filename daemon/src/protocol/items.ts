@@ -39,7 +39,7 @@ export interface NormalizedAsk {
   legacy?: { recommendation?: string | string[]; recommendation_why?: string };
   follows?: string;
   replaces?: string;
-  revisits?: string;
+  revisits?: string | { case_id: string; item_id: string };
   topic?: string;
   session_title?: string;
 }
