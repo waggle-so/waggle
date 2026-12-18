@@ -49,9 +49,14 @@ struct QuestionsDocModel: Equatable {
     /// The variant picked for a question. A question with no entry shows its first variant.
     private(set) var variants: [String: String] = [:]
     var note = ""
-    /// The step the page shows (WAG-287): `0..<questions.count` is a question, `questions.count` is the review.
-    /// An ask with two or more questions goes step by step, and so does one with several items.
-    private(set) var step = 0
+    /// WAG-435: the row that is open, as an index into `questions`. `nil`: every row is closed. One row is open
+    /// at a time. An ask with two or more questions, or several items, shows as one list of rows.
+    private(set) var openIndex: Int?
+    /// Counts the times a person's action opened a row (a click, "Take N as recommended"). The list scrolls the open
+    /// row into view when it changes; a start state and a refresh do not count, so the first load never scrolls.
+    private(set) var openRevision = 0
+    /// True once the person opened, closed or picked in a row: a refresh then keeps the rows as they are.
+    private var touched = false
 
     /// `itemAnswers` are the answers of the reply that was sent, by item id (a request with items).
     init(request: Case, itemAnswers: [ItemAnswer] = []) {
@@ -73,8 +78,10 @@ struct QuestionsDocModel: Equatable {
                 }
             }
             note = request.latestReplyMessage ?? ""
-            // A sent ask opens on its summary.
-            if isStepped { step = questions.count }
+            // A sent ask shows its rows closed, with the picks.
+            openIndex = nil
+        } else {
+            openIndex = startRow
         }
     }
 
@@ -117,7 +124,12 @@ struct QuestionsDocModel: Equatable {
         }
         variants = keep.variants
         note = keep.note
-        step = min(keep.step, reviewStep)
+        // Once the person has used the rows, the row they had open stays open if it still exists (else none).
+        // Before that, the start rule of the new data applies.
+        if keep.touched {
+            touched = true
+            openIndex = keep.openQuestion.flatMap { open in questions.firstIndex { $0.id == open.id } }
+        }
     }
 
     /// Opens the answers again ("Change answer"): the sent answers become drafts you can edit.
@@ -153,6 +165,12 @@ struct QuestionsDocModel: Equatable {
             draft.choice = draft.choice == choice ? nil : choice
         }
         drafts[key] = draft
+        touched = true
+        // WAG-435: a pick closes its row, once every point of the row has an answer.
+        if found.select == .one, draft.choice != nil, let index = questions.firstIndex(where: { $0.id == question }),
+           openIndex == index, isDecided(questions[index]) {
+            openIndex = nil
+        }
     }
 
     // MARK: Pick several (WAG-334)
@@ -195,10 +213,10 @@ struct QuestionsDocModel: Equatable {
 
     // MARK: Keys (WAG-334)
 
-    /// The point the number keys, Cmd-D and "?" act on in a step: the first point not answered yet that has
+    /// The point the number keys, Cmd-D and "?" act on in the open row: the first point not answered yet that has
     /// rows to pick, else the first point with rows.
     var keyPoint: (question: Question, point: QuestionPoint)? {
-        guard let question = currentQuestion else { return nil }
+        guard let question = openQuestion else { return nil }
         let pickable = question.points.filter { $0.select != .reply }
         let found = pickable.first { !isAnswered(question: question, point: $0) } ?? pickable.first
         return found.map { (question, $0) }
@@ -291,112 +309,113 @@ struct QuestionsDocModel: Equatable {
         isAnswered(draft(question.id, point.id), point)
     }
 
-    // MARK: Steps (WAG-287)
+    // MARK: Rows (WAG-435)
 
-    /// A decision with two or more questions shows one question at a time, and so does one with several items
-    /// (one step per group, else per item).
-    var isStepped: Bool { usesItems || questions.count >= 2 }
+    /// An ask with two or more questions, or several items, shows as one list of rows.
+    var isList: Bool { usesItems || questions.count >= 2 }
 
-    /// The step after the last question: the summary and the one Send.
-    var reviewStep: Int { questions.count }
-
-    var isReview: Bool { isStepped && step == reviewStep }
-
-    /// The question the step shows; `nil` on the review step and for an ask that is not stepped.
-    var currentQuestion: Question? {
-        isStepped && step < questions.count ? questions[step] : nil
+    /// The row open at the start: the first `look_first` row that is not decided, else the first row not
+    /// decided, else none.
+    private var startRow: Int? {
+        guard isList else { return nil }
+        let undecided = questions.indices.filter { !isDecided(questions[$0]) }
+        return undecided.first { questions[$0].points.contains { $0.lookFirst != nil } } ?? undecided.first
     }
 
-    var canGoBack: Bool { isStepped && step > 0 }
-
-    mutating func next() { step = min(step + 1, reviewStep) }
-
-    mutating func back() { step = max(step - 1, 0) }
-
-    mutating func jump(to target: Int) { step = min(max(target, 0), reviewStep) }
-
-    /// The need of the request shows on every question step (WAG-334), not the review step: a later step is
-    /// never an empty page, and the page and the full size column agree.
-    var showsDocNeed: Bool { currentQuestion != nil }
-
-    /// "Ask for more detail" is the last row under the rows of a step, until the answers are sent (WAG-304).
-    var showsAskForDetail: Bool { isStepped && !isReview && !isLocked }
-
-    /// "Decision 2 of 3" for the crumb; the review step says "Review".
-    var stepCrumb: String {
-        isReview ? "Review" : "Decision \(step + 1) of \(questions.count)"
+    /// The question of the open row; `nil` when every row is closed or the ask is not a list.
+    var openQuestion: Question? {
+        guard isList, let openIndex, questions.indices.contains(openIndex) else { return nil }
+        return questions[openIndex]
     }
 
-    /// The positions (from 1, in the order of the options) of the options leaned to and ruled out on the
-    /// current step (WAG-330). Empty off a step.
-    var stepMarkPositions: (leaning: [Int], ruledOut: [Int]) {
-        guard isStepped, let question = currentQuestion else { return ([], []) }
-        var leaning: Set<Int> = []
-        var ruledOut: Set<Int> = []
-        for point in question.points {
-            let draft = draft(question.id, point.id)
-            let labels = point.choiceLabels
-            leaning.formUnion(draft.leaning.compactMap { labels.firstIndex(of: $0).map { $0 + 1 } })
-            ruledOut.formUnion(draft.ruledOut.compactMap { labels.firstIndex(of: $0).map { $0 + 1 } })
+    func isOpen(_ question: Question) -> Bool { openQuestion?.id == question.id }
+
+    /// A click on a row: opens it, or closes it when it is the open one. One row is open at a time.
+    mutating func toggleOpen(_ question: Question) {
+        guard isList, let index = questions.firstIndex(where: { $0.id == question.id }) else { return }
+        touched = true
+        openIndex = openIndex == index ? nil : index
+        if openIndex != nil { openRevision += 1 }
+    }
+
+    /// A row is decided when every point of its question has an answer.
+    func isDecided(_ question: Question) -> Bool {
+        !question.points.isEmpty && question.points.allSatisfy { isAnswered(question: question, point: $0) }
+    }
+
+    /// The need of the request shows on top of the list, not once per row.
+    var showsDocNeed: Bool { isList }
+
+    /// "Ask for more detail" is the last row under the options of the open row, until the answers are sent (WAG-304).
+    var showsAskForDetail: Bool { isList && openQuestion != nil && !isLocked }
+
+    /// "2 of 6 decided", above the rows.
+    var progressText: String { "\(decidedRows) of \(questions.count) decided" }
+
+    var decidedRows: Int { questions.filter { isDecided($0) }.count }
+
+    /// The rows still to decide.
+    var leftToDecide: Int { questions.count - decidedRows }
+
+    // MARK: Take as recommended (WAG-435)
+
+    /// True when "Take N as recommended" may fill this row: it is not decided, it has a recommendation, and
+    /// the agent did not ask the person to look at it first (`look_first`).
+    private func isTakeable(_ question: Question) -> Bool {
+        guard usesItems, !isLocked, let point = question.points.first, question.points.count == 1,
+              point.lookFirst == nil, !point.recommended.isEmpty else { return false }
+        if point.select == .reply, point.recommended.allSatisfy({ $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) { return false }
+        return !isAnswered(question: question, point: point)
+    }
+
+    /// N of "Take N as recommended": the rows the button will fill, and no others.
+    var takeableCount: Int { questions.filter(isTakeable).count }
+
+    /// "Take 4 as recommended"; "Take all as recommended" when it fills every row. `nil` when it has nothing to take.
+    var takeLabel: String? {
+        let count = takeableCount
+        guard count > 0 else { return nil }
+        return count == questions.count ? "Take all as recommended" : "Take \(count) as recommended"
+    }
+
+    /// Fills the takeable rows as the person's own picks. It sends nothing. It then opens the first row
+    /// still not decided, if any.
+    mutating func takeRecommended() {
+        for question in questions where isTakeable(question) {
+            guard let point = question.points.first else { continue }
+            let key = Key(questionId: question.id, pointId: point.id)
+            var draft = drafts[key] ?? Draft()
+            switch point.select {
+            case .one:
+                draft.choice = point.recommended.first
+            case .many:
+                draft.choices = Self.recommendedTicks(point)
+            case .reply:
+                draft.text = point.recommended.first ?? ""
+            }
+            let picked = Set(draft.choice.map { [$0] } ?? draft.choices)
+            draft.leaning.removeAll { picked.contains($0) }
+            draft.ruledOut.removeAll { picked.contains($0) }
+            drafts[key] = draft
         }
-        return (leaning.sorted(), ruledOut.sorted())
+        touched = true
+        openIndex = questions.indices.first { !isDecided(questions[$0]) }
+        if openIndex != nil { openRevision += 1 }
     }
 
-    /// On a step, a typed note or a lean or rule-out on the step's item can go now as Keep talking, with the
-    /// answers, leans and rule-outs given so far (WAG-330). Nothing typed and nothing marked: the step only moves on.
-    var stepTalksNow: Bool {
-        guard isStepped, !isReview, !isLocked else { return false }
-        let marks = stepMarkPositions
-        return message != nil || !marks.leaning.isEmpty || !marks.ruledOut.isEmpty
-    }
-
-    /// Pinned comments on the page also go now: the step does not move on past them (operator, 6 Nov).
-    func stepTalksNow(comments: Int) -> Bool {
-        stepTalksNow || (isStepped && !isReview && !isLocked && comments > 0)
-    }
-
-    /// The bottom bar's forward button: "Next", then "Review and send"; none on the review step.
-    var nextLabel: String? {
-        guard isStepped, !isReview else { return nil }
-        return step + 1 < questions.count ? "Next" : "Review and send"
-    }
-
-    struct StepPill: Equatable {
-        let index: Int
-        /// A short title for a question; "Send" for the last pill.
-        let title: String
-        let isCurrent: Bool
-        /// A question whose points are all answered.
-        let isDone: Bool
-        let isSend: Bool
-        /// What the step bar shows (C2): the step number, or "Send".
-        var number: String { isSend ? "Send" : "\(index + 1)" }
-        /// The tooltip: the step's full title, and the group it belongs to; "Review and send" for the last pill.
-        var help: String = ""
-    }
-
-    /// One pill per question and a last "Send" pill.
-    var stepPills: [StepPill] {
-        let done = progress
-        var pills = questions.enumerated().map { index, question in
-            StepPill(
-                index: index, title: Self.shortTitle(question.title), isCurrent: step == index, isDone: done[index], isSend: false,
-                help: Self.stepHelp(question, index: index))
+    /// WAG-435: "Your pick" shows on a decided row whose answer is not the recommendation. A row with no
+    /// recommendation never shows it.
+    func isYourPick(_ question: Question) -> Bool {
+        guard isDecided(question), let point = question.points.first, !point.recommended.isEmpty else { return false }
+        let draft = draft(question.id, point.id)
+        switch point.select {
+        case .one: return draft.choice.map { !point.recommended.contains($0) } ?? false
+        case .many: return Set(draft.choices) != Set(Self.recommendedTicks(point))
+        case .reply: return draft.text.trimmingCharacters(in: .whitespacesAndNewlines) != point.recommended.first?.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        pills.append(StepPill(
-            index: questions.count, title: "Send", isCurrent: isReview, isDone: false, isSend: true, help: "Review and send"))
-        return pills
     }
 
-    /// "2. How do we show the options once?" and, on a second line, the group title (C2: the group label over
-    /// the question moved here).
-    static func stepHelp(_ question: Question, index: Int) -> String {
-        let title = "\(index + 1). \(AgentMarkdown.singleLine(question.title))"
-        guard let group = question.groupTitle.map(AgentMarkdown.singleLine), !group.isEmpty else { return title }
-        return "\(title)\n\(group)"
-    }
-
-    /// The first words of a question title, for a pill.
+    /// The first words of a question title.
     static func shortTitle(_ title: String, limit: Int = 18) -> String {
         let line = AgentMarkdown.singleLine(title)
         guard line.count > limit else { return line }
@@ -405,33 +424,18 @@ struct QuestionsDocModel: Equatable {
         return trimmed.trimmingCharacters(in: .whitespaces) + "…"
     }
 
-    struct ReviewRow: Equatable {
-        let index: Int
-        let title: String
-        /// The choice of each answered point, in page order. Empty: "Not decided".
-        let picks: [String]
-        /// "Leaning: A", "Ruled out: B" (WAG-326): shown while nothing is picked.
-        var marks: [String] = []
-        var isDecided: Bool { !picks.isEmpty }
-        var summary: String {
-            if !picks.isEmpty { return picks.joined(separator: " · ") }
-            return marks.isEmpty ? "Not decided" : marks.joined(separator: " · ")
-        }
-        /// A request with items needs every item answered, so the pill on an open row says so.
-        var pendingWord = "Skip"
+    /// What a closed row says about its picks: the labels picked, the labels ticked, or the written answer.
+    /// `nil` while nothing is picked.
+    func pickSummary(_ question: Question) -> String? {
+        let picks = question.points.compactMap { pickText(question, $0) }
+        return picks.isEmpty ? nil : picks.joined(separator: " · ")
     }
 
-    /// One row per question with its picks. A click on a row goes to that step.
-    var reviewRows: [ReviewRow] {
-        questions.enumerated().map { index, question in
-            ReviewRow(
-                index: index, title: AgentMarkdown.singleLine(question.title),
-                picks: question.points.compactMap { pickText(question, $0) },
-                marks: DiscussCopy.lines(
-                    leaning: question.points.flatMap { draft(question.id, $0.id).leaning },
-                    ruledOut: question.points.flatMap { draft(question.id, $0.id).ruledOut }),
-                pendingWord: usesItems ? "Open" : "Skip")
-        }
+    /// "Leaning: A", "Ruled out: B" (WAG-326): shown on a closed row while nothing is picked.
+    func markLines(_ question: Question) -> [String] {
+        DiscussCopy.lines(
+            leaning: question.points.flatMap { draft(question.id, $0.id).leaning },
+            ruledOut: question.points.flatMap { draft(question.id, $0.id).ruledOut })
     }
 
     /// What the review step says about one point: the label picked, the labels ticked, or the written answer.
@@ -444,12 +448,6 @@ struct QuestionsDocModel: Equatable {
             let text = AgentMarkdown.singleLine(draft.text)
             return text.isEmpty ? nil : text
         }
-    }
-
-    /// On the review step of a request with items: why Send may not send the answers yet.
-    var reviewHint: String? {
-        guard usesItems, isReview, !isLocked, answeredCount < totalPoints else { return nil }
-        return "Make every decision to send your answers. Or write a note to keep talking."
     }
 
     // MARK: Progress
@@ -510,9 +508,13 @@ struct QuestionsDocModel: Equatable {
     func sendLabel(comments: Int) -> String {
         var label: String
         if sendsAnswers {
-            label = "Send \(answeredCount) answer\(answeredCount == 1 ? "" : "s")"
+            let word = usesItems ? "decision" : "answer"
+            label = "Send \(answeredCount) \(word)\(answeredCount == 1 ? "" : "s")"
         } else if isDiscussing {
             label = PromptBarLogic.keepTalkingLabel
+        } else if usesItems, message == nil, comments == 0 {
+            // WAG-435: every row needs a decision before the send. Until then the button says how many are left.
+            label = "\(leftToDecide) left to decide"
         } else {
             label = isFeedbackOnly || comments > 0 ? "Send feedback" : "Send answers"
         }
@@ -588,8 +590,8 @@ struct QuestionsDocModel: Equatable {
 
     // MARK: Evidence
 
-    /// Evidence only (WAG-304): `KNOCK_EVIDENCE_STEP=<n>` opens on step n (1-based) and
-    /// `KNOCK_EVIDENCE_PICKS=q.p=Choice;q.p=Choice` picks answers.
+    /// Evidence only (WAG-304): `KNOCK_EVIDENCE_STEP=<n>` opens row n (1-based) and
+    /// `KNOCK_EVIDENCE_PICKS=q.p=Choice;q.p=Choice` picks answers, `KNOCK_EVIDENCE_TAKE=1` takes the recommendations.
     mutating func applyEvidence(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard !isLocked else { return }
         for pair in (environment["KNOCK_EVIDENCE_PICKS"] ?? "").split(separator: ";") {
@@ -598,7 +600,11 @@ struct QuestionsDocModel: Equatable {
             guard halves.count == 2, ids.count == 2 else { continue }
             choose(halves[1], question: ids[0], point: ids[1])
         }
-        if let step = environment["KNOCK_EVIDENCE_STEP"].flatMap(Int.init) { jump(to: step - 1) }
+        // The row to open (1-based). 0 closes every row.
+        if let row = environment["KNOCK_EVIDENCE_STEP"].flatMap(Int.init) {
+            openIndex = row >= 1 && row <= questions.count ? row - 1 : nil
+        }
+        if environment["KNOCK_EVIDENCE_TAKE"] == "1" { takeRecommended() }
     }
 
     // MARK: Hash of a page

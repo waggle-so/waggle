@@ -370,33 +370,14 @@ enum PromptBarLogic {
         }
     }
 
-    /// The primary button of the steps bar (WAG-305): "Next" or "Review and send" while there
-    /// are steps to go; on the review step, or on the one-page document, what a send does ("Send 2 answers").
-    /// Longest form first. A pinned comments count shows only on a send.
-    static let backLabel = "Back"
-
-    /// "Back" on every step after the first.
+    /// The quiet button of the list bar (WAG-435): "Take 4 as recommended", while there is something to take.
     static func answersQuietLabels(doc: QuestionsDocModel, comments: Int = 0) -> [String] {
-        (doc.isStepped && doc.canGoBack ? [backLabel] : []) + stepNextQuietLabels(doc: doc, comments: comments)
+        doc.isList ? (doc.takeLabel.map { [$0] } ?? []) : []
     }
 
-    /// "Next" stays as a quiet button while the primary button sends a question or a lean now (WAG-330).
-    static func stepNextQuietLabels(doc: QuestionsDocModel, comments: Int = 0) -> [String] {
-        doc.stepTalksNow(comments: comments) ? (doc.nextLabel.map { [$0] } ?? []) : []
-    }
-
+    /// The primary button of the list bar: "Send 6 decisions" once every row is decided, "2 left to decide" before
+    /// that. Longest form first. A pinned comments count shows only on a send.
     static func answersPillLabels(doc: QuestionsDocModel, comments: Int) -> [String?] {
-        if doc.isStepped, let next = doc.nextLabel {
-            // A note or a lean on the step sends now as Keep talking; "Next" moves to the quiet side (WAG-330).
-            let marks = doc.stepMarkPositions
-            if let discuss = discussLabels(leaning: marks.leaning, ruledOut: marks.ruledOut) {
-                return sendPillLabels(commentCount: comments, discuss: discuss)
-            }
-            if doc.message != nil { return sendPillLabels(commentCount: comments, asks: true) }
-            // Pinned comments go first: "Send comments", and "Next" moves to the quiet side (operator, 6 Nov).
-            if comments > 0 { return [commentsLabel] }
-            return [next]
-        }
         let full = doc.sendLabel(comments: comments)
         let bare = doc.sendLabel(comments: 0)
         return full == bare ? [full] : [full, bare]

@@ -62,20 +62,17 @@ struct AskColumnView: View {
     private var roundBody: some View {
         // "Why you" always closes the need box (C3, spec section 3); a returned revision adds the agent's message under it.
         VStack(alignment: .leading, spacing: Theme.AskDoc.Column.needGap) {
-            // The questions branch shows the need once, on its first step.
-            if !hidesNeedForSteps {
-                NeedCalloutView(
-                    need: knockCase.displayNeed(planRounds: planRounds),
-                    why: knockCase.currentWhy,
-                    isCompact: true,
-                    labelAbove: knockCase.plan.map { PlanText.progressLabel($0.stage) })
-            }
+            NeedCalloutView(
+                need: knockCase.displayNeed(planRounds: planRounds),
+                why: knockCase.currentWhy,
+                isCompact: true,
+                labelAbove: knockCase.plan.map { PlanText.progressLabel($0.stage) })
 
             if let revisionArrival {
                 threadSection(revisionArrival)
             }
 
-            // An ask with questions: the steps, one question at a time, as in the case pane (WAG-305).
+            // An ask with questions: the list of decisions, as in the case pane (WAG-305, WAG-435).
             if let askDoc, askDoc.doc != nil, AskPanelLayout.showsQuestions(knockCase) {
                 AskColumnQuestionsBody(knockCase: knockCase, askDoc: askDoc, sendFlow: sendFlow)
             }
@@ -145,6 +142,14 @@ struct AskColumnView: View {
 
     /// The Decision tab's scroll: the context line, the title or the agent's note, and the round.
     private var decisionScroll: some View {
+        ScrollViewReader { proxy in decisionScrollContent
+            .environment(\.scrollToDecisionRow) { id, animated in
+                if animated { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) } } else { proxy.scrollTo(id, anchor: .top) }
+            }
+        }
+    }
+
+    private var decisionScrollContent: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                 // The mockup's order: the latest agent message, the follow-up line and the plan track with its
@@ -213,9 +218,6 @@ struct AskColumnView: View {
 
     /// The answer area's side edge outside the prompt bar's own padding, so its content sits 14 in (`.ans`).
     private static let answerSideInset = max(0, Theme.AskDoc.Column.answerSideInset - PromptBarLogic.barPadding)
-
-    /// A stepped ask shows its need on its first step, inside the questions branch.
-    private var hidesNeedForSteps: Bool { askDoc?.doc?.isStepped == true && AskPanelLayout.showsQuestions(knockCase) }
 
     @State private var scrollContentHeight: CGFloat = 0
     @State private var scrollViewportHeight: CGFloat = 0
@@ -382,10 +384,6 @@ enum AskPanelLayout {
 
     /// The column is at most 430pt wide, so the lists stack in one column.
     static let blockColumns = false
-
-    /// The tallest the option rows of the workspace dock get: 40% of the column, never under `DecisionDock.minCap`.
-    /// Past it only the rows scroll, so they never cover the pick box (WAG-303, audit F3).
-    static func dockCap(columnHeight: CGFloat) -> CGFloat { max(DecisionDock.minCap, columnHeight * DecisionDock.stepShare) }
 
     /// The soft fade at the bottom edge of the scroll area, only while content runs under the dock.
     static let fadeHeight: CGFloat = 28

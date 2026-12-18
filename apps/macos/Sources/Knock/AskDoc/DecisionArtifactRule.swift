@@ -199,10 +199,16 @@ enum DecisionArtifactRule {
 }
 
 extension DecisionFocus {
-    /// The decision on screen of a stepped request that has items, with the person's picks so far. `nil` for a
-    /// request with one decision, an older questions request (its points carry no artifact link) and the review step.
+    /// The decision on screen of a list request that has items: the open row, with the person's picks so far. `nil`
+    /// for a request with one decision, an older questions request (its points carry no artifact link) and a list
+    /// with every row closed.
     static func make(case request: Case, doc: QuestionsDocModel) -> DecisionFocus? {
-        guard doc.usesItems, doc.questions.count > 1, let question = doc.currentQuestion,
+        doc.openQuestion.flatMap { make(case: request, doc: doc, question: $0) }
+    }
+
+    /// The decision of one row (WAG-435): the same rule, for any row, open or not.
+    static func make(case request: Case, doc: QuestionsDocModel, question: Question) -> DecisionFocus? {
+        guard doc.usesItems, doc.questions.count > 1,
               let index = doc.questions.firstIndex(where: { $0.id == question.id }) else { return nil }
         var options: [Option] = []
         var chosen: [String] = []

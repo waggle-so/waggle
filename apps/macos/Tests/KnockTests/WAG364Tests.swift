@@ -54,11 +54,9 @@ struct WAG364Tests {
         let doc = QuestionsDocModel(request: Self.request(items: Self.operatorItems))
         #expect(doc.questions.map(\.id) == ["i1", "i2", "i3"])
         #expect(doc.questions.map { $0.points.count } == [1, 1, 1])
-        #expect(doc.stepPills.map(\.title).last == "Send" && doc.stepPills.count == 4)
-        #expect(doc.stepPills.dropLast().map(\.title) == ["Open on Meet your…", "Show State reveal…", "Show the level-up…"])
-        #expect(doc.stepCrumb == "Decision 1 of 3")
-        // C2: the group label over the question moved into each step's tooltip.
-        #expect(doc.stepPills[0].help.hasSuffix("\n\(doc.questions[0].groupTitle ?? "")") && doc.questions[0].groupTitle != nil)
+        #expect(doc.progressText == "0 of 3 decided")
+        // WAG-435: the group label shows over the question of each row.
+        #expect(doc.questions[0].groupTitle != nil)
     }
 
     @Test func mixedGroupedAndUngroupedItemsKeepOneStepEach() {
@@ -94,9 +92,9 @@ struct WAG364Tests {
             return DecisionArtifactRule.target(for: focus, tabs: tabs, current: current) { _ in ["One"] }
         }
         #expect(try target(current: "name:you moved up")?.tabId == "name:meet your avatar")
-        doc.next()
+        doc.toggleOpen(doc.questions[1])
         #expect(try target(current: "name:meet your avatar")?.tabId == "name:state reveal")
-        doc.next()
+        doc.toggleOpen(doc.questions[2])
         // No option of step 3 names an artifact, but its question names "You moved up" (Amendment 1).
         #expect(try target(current: "name:state reveal")?.tabId == "name:you moved up")
     }
@@ -168,8 +166,7 @@ struct WAG364Tests {
         for question in doc.questions { doc.choose("Change", question: question.id, point: question.points[0].id) }
         #expect(doc.itemAnswers().map(\.itemId) == ["i1", "i2", "i3"])
         #expect(doc.itemAnswers().map(\.choice) == ["i1-2", "i2-2", "i3-2"])
-        doc.jump(to: doc.reviewStep)
-        #expect(doc.reviewRows.map(\.picks) == [["Change"], ["Change"], ["Change"]])
+        #expect(doc.questions.map { doc.pickSummary($0) } == ["Change", "Change", "Change"])
     }
 
     // MARK: A draft from before the update

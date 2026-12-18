@@ -69,14 +69,18 @@ struct StepPartsTests {
 
     // MARK: Keys
 
-    @Test func theNumberKeysPickOnTheCurrentStep() {
+    @Test func theNumberKeysPickOnTheOpenRow() {
         var doc = doc()
         doc.pick(position: 2)
         #expect(doc.draft(doc.questions[0].id, "one").choice == "B")
         // A key past the rows does nothing.
         doc.pick(position: 9)
         #expect(doc.draft(doc.questions[0].id, "one").choice == "B")
-        doc.next()
+        // The pick closed the row: the keys have no row until one opens.
+        #expect(doc.openQuestion == nil)
+        doc.pick(position: 1)
+        #expect(doc.draft(doc.questions[0].id, "one").choice == "B")
+        doc.toggleOpen(doc.questions[1])
         doc.pick(position: 1); doc.pick(position: 3)
         #expect(doc.draft(doc.questions[1].id, "many").choices == ["A", "C"])
     }
@@ -87,25 +91,26 @@ struct StepPartsTests {
         #expect(doc.draft(doc.questions[0].id, "one").choice == "B")
         doc.acceptRecommendation()
         #expect(doc.draft(doc.questions[0].id, "one").choice == "B")
-        doc.next()
+        doc.toggleOpen(doc.questions[1])
         doc.acceptRecommendation()
         #expect(doc.draft(doc.questions[1].id, "many").choices == ["A", "C"])
-        #expect(!doc.isLocked && doc.step == 1)
+        #expect(!doc.isLocked)
     }
 
-    @Test func keysDoNothingOnTheReviewStepOrOnceSent() {
+    @Test func keysDoNothingWhenEveryRowIsClosedOrOnceSent() {
         var doc = doc()
-        doc.jump(to: doc.reviewStep)
+        doc.toggleOpen(doc.questions[0])
+        #expect(doc.openQuestion == nil)
         doc.pick(position: 1); doc.acceptRecommendation()
         #expect(doc.answeredCount == 0 && doc.keyPoint == nil)
     }
 
-    // MARK: Step parts
+    // MARK: List parts
 
-    @Test func theNeedShowsOnEveryQuestionStep() {
+    @Test func theNeedShowsOnTopOfTheList() {
         var doc = doc()
         #expect(doc.showsDocNeed)
-        doc.next()
+        doc.toggleOpen(doc.questions[1])
         #expect(doc.showsDocNeed)
     }
 

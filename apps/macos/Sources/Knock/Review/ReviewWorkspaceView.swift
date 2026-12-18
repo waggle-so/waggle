@@ -178,9 +178,7 @@ struct ReviewWorkspaceView: View {
                         shareControl: AnyView(ShareCaseButton(model: sharing, onViewComments: { viewModel.selectTab(ShareSheetLogic.viewTab) }))
                     )
                     StageAndColumnRow(columnWidth: columnWidth) {
-                        ArtifactViewerView(
-                            viewModel: viewModel, isLocked: isAnswerLocked,
-                            onOpenWindow: openTabInWindow, onOpenBrowser: openTabInBrowser)
+                        stageView
                     } column: {
                         rightColumn
                     }
@@ -283,6 +281,23 @@ struct ReviewWorkspaceView: View {
     /// The case's sharing state (WAG-387): the header button and the team's comments read the same model.
     private var sharing: SharingModel { SharingModels.model(for: detail.case.id, client: client) }
 
+    /// The stage. When the open decision has no artifact of its own and the ask has none for the whole ask, a quiet
+    /// line covers it: the stage never shows the artifact of another decision (WAG-435).
+    private var stageView: some View {
+        ArtifactViewerView(
+            viewModel: viewModel, isLocked: isAnswerLocked,
+            onOpenWindow: openTabInWindow, onOpenBrowser: openTabInBrowser)
+            .overlay {
+                if viewModel.noArtifactForDecision {
+                    Text("No artifact for this decision")
+                        .knockTextStyle(Theme.Typography.body13w400)
+                        .foregroundColor(Theme.Colors.ink3)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.Colors.list)
+                }
+            }
+    }
+
     /// The decision on screen of a request with several decisions, for the artifact viewer. `nil` otherwise.
     private var decisionFocus: DecisionFocus? {
         askDoc.doc.flatMap { DecisionFocus.make(case: detail.case, doc: $0) }
@@ -302,9 +317,7 @@ struct ReviewWorkspaceView: View {
                 changedAt: detail.latestReplyChangedAtDate, roundArrivedAt: detail.roundArrivedAtDate, askColumnWidth: askColumnWidth, onHome: onHome,
                 shareControl: AnyView(ShareCaseButton(model: sharing, onViewComments: { viewModel.selectTab(ShareSheetLogic.viewTab) })))
             StageAndColumnRow(columnWidth: fold.isAskFolded ? nil : columnWidth) {
-                ArtifactViewerView(
-                    viewModel: viewModel, isLocked: isAnswerLocked,
-                    onOpenWindow: openTabInWindow, onOpenBrowser: openTabInBrowser)
+                stageView
             } column: {
                 if !fold.isAskFolded {
                     rightColumn

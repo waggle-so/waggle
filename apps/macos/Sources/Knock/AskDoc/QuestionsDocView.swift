@@ -155,6 +155,9 @@ struct ItemRowsView: View {
 
     @State private var isReplyFocused = false
     @State private var replyWidth: CGFloat = 0
+    /// WAG-435: the option under the pointer or the keyboard focus shows its artifact in the open row.
+    @Environment(\.optionPeek) private var optionPeek
+    @FocusState private var focusedPosition: Int?
 
     private var draft: QuestionsDocModel.Draft { doc.draft(questionId, point.id) }
     private var isLocked: Bool { doc.isLocked }
@@ -176,6 +179,7 @@ struct ItemRowsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: focusedPosition) { _, position in peek(position) }
     }
 
     /// A lone point whose text is the step's own title does not say it twice (WAG-334).
@@ -217,11 +221,12 @@ struct ItemRowsView: View {
                         canTickRecommended: doc.canTickRecommended(point, question: questionId),
                         onTickRecommended: { doc.tickRecommended(question: questionId, point: point.id) },
                         onClear: { doc.clearTicks(question: questionId, point: point.id) })
-                } else {
+                } else if !inBar {
+                    // A row of the decision list has no "Your choice" label: its options follow the question (WAG-435).
                     OptionListLabel()
                 }
             }
-            .padding(.bottom, OptionCardStyle.labelGap - CalmOption.rowGap)
+            .padding(.bottom, isMany || !inBar ? OptionCardStyle.labelGap - CalmOption.rowGap : 0)
             ForEach(rows, id: \.position) { row in
                 let label = point.choices[row.position - 1].label
                 CompactOptionRow(
@@ -237,8 +242,15 @@ struct ItemRowsView: View {
                         doc.choose(label, question: questionId, point: point.id)
                     }
                 }
+                .focused($focusedPosition, equals: row.position)
+                .onHover { inside in peek(inside ? row.position : nil) }
             }
         }
+    }
+
+    private func peek(_ position: Int?) {
+        guard let itemId = point.itemId else { return }
+        optionPeek?(itemId, position)
     }
 
     /// A reply item: the person writes the answer. The agent's suggested reply shows as the placeholder.

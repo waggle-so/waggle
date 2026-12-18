@@ -161,8 +161,9 @@ right (two waggle_ask calls, each with its own decision)
 
 For decisions that go together, send ONE waggle_ask with several items. Give each a `question`.
 Items with the same `group` (`{ id, title, now?, variants?, variant_label? }`) share a heading, short
-"how it works now" lines and the artifact variants. Waggle shows each item as its own step; a group
-does not put items on one page. The reply
+"how it works now" lines and the artifact variants. Waggle shows the items of one request as one list.
+The human opens the rows they care about and takes your recommendation on the rest with one click.
+A group does not put items on one page. The reply
 has one answer for each item. Apply every answer. An item the human did not answer has no line.
 
 right
@@ -176,6 +177,16 @@ right
                   { id: "no", title: "No", label: "No, hide it" }],
         recommendation: "yes", recommendation_why: "People know faces." }
     ]
+
+### look_first: mark the decision that is hard to undo
+
+Add `look_first` to an item when the human must read it before they take your recommendations.
+Use it when the choice is hard to undo. Examples: a delete, a public release, a data migration.
+Write a reason of 40 characters or less. Example: `look_first: "Hard to undo"`.
+
+The one-click "Take as recommended" skips an item with `look_first`.
+It also skips an item with no recommendation. The human must decide these items.
+Do not add `look_first` to every item. If you do, the one click takes nothing.
 
 ## artifacts: one, or several
 

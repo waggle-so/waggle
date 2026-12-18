@@ -99,14 +99,6 @@ struct WAG303Tests {
         #expect(!CompactOptionRow.hasTip(description: nil, pros: [], cons: [], note: nil))
     }
 
-    // MARK: - Dock cap
-
-    @Test func theDockCapIsAShareOfTheColumnAndNeverTiny() {
-        #expect(AskPanelLayout.dockCap(columnHeight: 1000) == 400)
-        #expect(AskPanelLayout.dockCap(columnHeight: 200) == DecisionDock.minCap)
-        #expect(AskPanelLayout.dockCap(columnHeight: 1000) < CasePaneDetailView.maxOptionsHeight + 1)
-    }
-
     @Test func theFadeShowsOnlyWhileContentRunsUnderTheDock() {
         #expect(AskPanelLayout.showsBottomFade(contentHeight: 900, viewportHeight: 500))
         #expect(!AskPanelLayout.showsBottomFade(contentHeight: 400, viewportHeight: 500))

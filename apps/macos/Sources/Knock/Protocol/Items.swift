@@ -49,10 +49,13 @@ struct Item: Codable, Equatable, Sendable, Identifiable {
     let recommendation: [String]
     let recommendationWhy: String?
     let group: ItemGroup?
+    /// WAG-435: why the person should look at this item first (at most 40 characters). `nil` when not set.
+    let lookFirst: String?
 
     init(
         id: String, question: String? = nil, select: ItemSelect = .one, max: Int? = nil, options: [Option] = [],
-        recommendation: [String] = [], recommendationWhy: String? = nil, group: ItemGroup? = nil
+        recommendation: [String] = [], recommendationWhy: String? = nil, group: ItemGroup? = nil,
+        lookFirst: String? = nil
     ) {
         self.id = id
         self.question = question
@@ -62,11 +65,13 @@ struct Item: Codable, Equatable, Sendable, Identifiable {
         self.recommendation = recommendation
         self.recommendationWhy = recommendationWhy
         self.group = group
+        self.lookFirst = lookFirst
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, question, select, max, options, recommendation, group
         case recommendationWhy = "recommendation_why"
+        case lookFirst = "look_first"
     }
 
     init(from decoder: Decoder) throws {
@@ -84,6 +89,7 @@ struct Item: Codable, Equatable, Sendable, Identifiable {
         }
         recommendationWhy = try c.decodeIfPresent(String.self, forKey: .recommendationWhy)
         group = (try? c.decodeIfPresent(ItemGroup.self, forKey: .group)) ?? nil
+        lookFirst = (try? c.decodeIfPresent(String.self, forKey: .lookFirst)) ?? nil
     }
 
     func encode(to encoder: Encoder) throws {
@@ -100,6 +106,7 @@ struct Item: Codable, Equatable, Sendable, Identifiable {
         }
         try c.encodeIfPresent(recommendationWhy, forKey: .recommendationWhy)
         try c.encodeIfPresent(group, forKey: .group)
+        try c.encodeIfPresent(lookFirst, forKey: .lookFirst)
     }
 }
 

@@ -375,6 +375,27 @@ final class ArtifactPreviewLoader: ObservableObject {
         }
     }
 
+    /// WAG-435: the picture of a figure (and of a closed row): the page of an `html_bundle` at its own width (the
+    /// agent's viewport, else 1000 pt, so the whole width is in view), scrolled to `anchor`. `nil` when the page
+    /// cannot render (isolation is off, a timeout).
+    func figureHTML(caseId: String, revision: Int, anchor: String?) async -> NSImage? {
+        guard let result = try? await client.artifactPath(caseId: caseId, revision: revision), result.kind == .htmlBundle else { return nil }
+        await isolationGate.runSelfCheckIfNeeded()
+        guard HTMLPreviewSettings.isEnabled(isolationPassed: isolationGate.htmlPreviewAvailable, environment: environment),
+              let configuration = isolationGate.makeConfiguration() else { return nil }
+        var size = CGSize(width: 1000, height: 562)
+        if let viewport = result.viewport, viewport.width > 0, viewport.height > 0 {
+            size = CGSize(width: CGFloat(viewport.width), height: CGFloat(viewport.height))
+        }
+        let entryURL = URL(fileURLWithPath: result.entry).resolvingSymlinksInPath()
+        let directoryURL = URL(fileURLWithPath: result.root).resolvingSymlinksInPath()
+        let rendered = await withTimeout(seconds: renderTimeoutSeconds) {
+            await Self.renderSnapshot(
+                entryURL: entryURL, directoryURL: directoryURL, configuration: configuration, size: size, anchor: anchor)
+        }
+        return rendered??.image
+    }
+
     /// Renders `entryURL` in a hidden `WKWebView`, at `size` (HAIL-49: the
     /// plan's own render size - amendment A1: the card's own live width and
     /// height by default, the agent's declared viewport, or `preview.html`
@@ -385,8 +406,8 @@ final class ArtifactPreviewLoader: ObservableObject {
     /// uses this, but it costs nothing extra to measure for every render).
     /// Never added to a window: `WebViewCaptureControllerTests` already
     /// proves `takeSnapshot` works on a standalone, off-screen `WKWebView`.
-    private static func renderSnapshot(
-        entryURL: URL, directoryURL: URL, configuration: WKWebViewConfiguration, size: CGSize
+    static func renderSnapshot(
+        entryURL: URL, directoryURL: URL, configuration: WKWebViewConfiguration, size: CGSize, anchor: String? = nil
     ) async -> (image: NSImage, isTruncated: Bool)? {
         let webView = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
         // Agent content keeps its own colours: the page always sees the light look.
@@ -409,6 +430,11 @@ final class ArtifactPreviewLoader: ObservableObject {
         guard !Task.isCancelled else {
             webView.stopLoading()
             return nil
+        }
+        // WAG-435: a figure shows the page at an option's anchor. The scroll is instant, then one beat to paint.
+        if let anchor, !anchor.isEmpty {
+            _ = try? await webView.evaluateJavaScript(ArtifactTabs.anchorScript(anchor, instant: true))
+            try? await Task.sleep(nanoseconds: 150_000_000)
         }
         let scrollHeight = try? await webView.evaluateJavaScript(
             "Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)"

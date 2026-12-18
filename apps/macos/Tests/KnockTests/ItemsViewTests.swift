@@ -11,8 +11,8 @@ private final class SubmittedReply: @unchecked Sendable {
 
 private struct SubmitParams: Decodable { let params: PendingReply }
 
-/// WAG-315: one Ask view for one item or many. One item shows the single decision (no step bar); several
-/// items show the step bar, one step per group (else per item), and send `item_answers`. A payload with no
+/// WAG-315: one Ask view for one item or many. One item shows the single decision; several items show one
+/// list, a row per item (WAG-435), and send `item_answers`. A payload with no
 /// items renders as in 0.2.20.
 @MainActor
 struct ItemsViewTests {
@@ -45,7 +45,7 @@ struct ItemsViewTests {
 
     // MARK: One item or many
 
-    @Test func oneItemShowsNoStepBarAndNoQuestionsDoc() throws {
+    @Test func oneItemShowsNoListAndNoQuestionsDoc() throws {
         let single = Self.request(items: try Self.items("question-options"))
         #expect(!single.hasQuestionsDoc && !single.docUsesItems)
         #expect(AskBarMode.forCase(single) == .reply)
@@ -54,28 +54,27 @@ struct ItemsViewTests {
         #expect(!reply.hasQuestionsDoc)
     }
 
-    @Test func severalItemsShowTheStepBar() throws {
+    @Test func severalItemsShowOneList() throws {
         let many = Self.request(items: try Self.items("multi-item-degrades-for-old-app"))
         #expect(many.hasQuestionsDoc && many.docUsesItems)
         #expect(AskBarMode.forCase(many) == .answers)
         // The pane and the workspace column both ask the same rule, so both render the same body.
         #expect(AskPanelLayout.showsQuestions(many))
         let doc = QuestionsDocModel(request: many)
-        #expect(doc.isStepped && doc.usesItems)
-        #expect(doc.stepPills.map(\.isSend) == [false, false, false, true])
-        #expect(doc.stepCrumb == "Decision 1 of 3" && doc.nextLabel == "Next")
+        #expect(doc.isList && doc.usesItems)
+        #expect(doc.questions.count == 3 && doc.progressText == "0 of 3 decided")
     }
 
-    @Test func eachItemOfAGroupIsItsOwnStep() throws {
+    @Test func eachItemOfAGroupIsItsOwnRow() throws {
         let doc = QuestionsDocModel(request: Self.request(items: try Self.items("questions-to-groups")))
-        // WAG-364: three items in two groups: three steps and the Send pill. The group does not merge items.
-        #expect(doc.questions.count == 3 && doc.stepPills.count == 4)
+        // WAG-364: three items in two groups: three rows. The group does not merge items.
+        #expect(doc.questions.count == 3)
         #expect(doc.questions.map(\.id) == ["q1/p1", "q1/p2", "q2/p1"])
         #expect(doc.questions.map { $0.points.count } == [1, 1, 1])
         #expect(doc.totalPoints == 3)
     }
 
-    @Test func aLoneItemWithNoGroupTakesItsQuestionAsTheStepTitle() throws {
+    @Test func aLoneItemWithNoGroupTakesItsQuestionAsTheRowTitle() throws {
         let items = [
             Item(id: "a", question: "Which layout?", options: [Option(id: "x", label: "Cards"), Option(id: "y", label: "Table")]),
             Item(id: "b", question: "Which badge?", options: [Option(id: "x", label: "Yes"), Option(id: "y", label: "No")]),
@@ -95,13 +94,14 @@ struct ItemsViewTests {
         let request = Self.request(questions: legacy)
         #expect(request.hasQuestionsDoc && !request.docUsesItems && request.docQuestions == legacy)
         var doc = QuestionsDocModel(request: request)
-        #expect(!doc.usesItems && doc.isStepped)
+        #expect(!doc.usesItems && doc.isList)
         doc.choose("Two", question: "plans", point: "count")
         #expect(doc.answers() == [PointAnswer(questionId: "plans", pointId: "count", choice: "Two", note: nil)])
         #expect(doc.itemAnswers().isEmpty)
         // A partial set of answers still sends, as in 0.2.20.
         #expect(doc.sendsAnswers && doc.canSend)
-        #expect(doc.reviewHint == nil && doc.reviewRows.map(\.pendingWord) == ["Skip", "Skip"])
+        #expect(doc.isDecided(doc.questions[0]) && !doc.isDecided(doc.questions[1]))
+        #expect(doc.takeLabel == nil)
     }
 
     @Test func theGoldenQuestionsRenderTheSameFromTheOldShapeAndFromItems() throws {
@@ -159,24 +159,21 @@ struct ItemsViewTests {
         let q = doc.questions
         doc.choose(q[0].points[0].choiceLabels[0], question: q[0].id, point: q[0].points[0].id)
         #expect(!doc.sendsAnswers && !doc.canSend)
-        #expect(doc.sendLabel == "Send answers")
+        #expect(doc.sendLabel == "2 left to decide")
         // A note alone keeps talking: it sends as feedback, and the picks do not go with it.
         doc.note = "What about mobile?"
         #expect(doc.canSend && doc.isFeedbackOnly && doc.sendLabel == "Send feedback")
         doc.note = ""
         doc.choose(q[1].points[0].choiceLabels[0], question: q[1].id, point: q[1].points[0].id)
         doc.setText("Yes", question: q[2].id, point: q[2].points[0].id)
-        #expect(doc.sendsAnswers && doc.sendLabel == "Send 3 answers")
-        doc.jump(to: doc.reviewStep)
-        #expect(doc.reviewHint == nil)
+        #expect(doc.sendsAnswers && doc.sendLabel == "Send 3 decisions")
+        #expect(doc.leftToDecide == 0)
     }
 
-    @Test func theReviewStepSaysWhyItCannotSendYet() throws {
-        var doc = try mixed()
-        doc.jump(to: doc.reviewStep)
-        #expect(doc.reviewHint != nil)
-        #expect(doc.reviewRows.map(\.pendingWord) == ["Open", "Open", "Open"])
-        #expect(doc.reviewRows.allSatisfy { !$0.isDecided })
+    @Test func theListSaysHowManyRowsAreLeftBeforeItCanSend() throws {
+        let doc = try mixed()
+        #expect(doc.leftToDecide == 3 && doc.sendLabel == "3 left to decide" && !doc.canSend)
+        #expect(doc.questions.allSatisfy { !doc.isDecided($0) })
     }
 
     /// WAG-324: a step has one note field, the prompt bar's. Its text is the message, not an item note.
@@ -192,10 +189,10 @@ struct ItemsViewTests {
     @Test func aSentRequestShowsTheAnswersByLabel() throws {
         let sent = [ItemAnswer(itemId: "a", choice: "a2"), ItemAnswer(itemId: "b", choices: ["b1", "b3"]), ItemAnswer(itemId: "c", text: "Ship in two steps")]
         let doc = try mixed(status: .waitingOnAgent, itemAnswers: sent)
-        #expect(doc.isLocked && doc.isReview)
-        #expect(doc.reviewRows.allSatisfy { $0.isDecided })
-        #expect(doc.reviewRows[2].summary == "Ship in two steps")
-        #expect(doc.reviewRows[1].picks.count == 1 && doc.reviewRows[1].summary.contains(", "))
+        #expect(doc.isLocked && doc.openQuestion == nil)
+        #expect(doc.questions.allSatisfy { doc.isDecided($0) })
+        #expect(doc.pickSummary(doc.questions[2]) == "Ship in two steps")
+        #expect(doc.pickSummary(doc.questions[1])?.contains(", ") == true)
     }
 
     // MARK: The reply builder
@@ -286,56 +283,45 @@ struct ItemsViewTests {
         await client.stop()
     }
 
-    // MARK: WAG-330: ask or keep talking from any step
+    // MARK: WAG-330: ask or keep talking from the list
 
-    private func steppedDoc() throws -> QuestionsDocModel {
+    private func listDoc() throws -> QuestionsDocModel {
         QuestionsDocModel(request: Self.request(items: try Self.items("multi-item-degrades-for-old-app")))
     }
 
-    @Test func textOnItemOneMakesAskThePrimaryButtonAndNextQuiet() throws {
-        var doc = try steppedDoc()
-        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Next"])
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc).isEmpty)
+    @Test func textOnARowKeepsTalkingAndTheListBarKeepsItsLabels() throws {
+        var doc = try listDoc()
+        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["3 left to decide"])
         doc.note = "Why two?"
-        #expect(doc.stepTalksNow)
-        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Ask"])
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc) == ["Next"])
-        doc.next()
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc) == ["Back", "Next"])
+        #expect(doc.isFeedbackOnly)
+        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Send feedback"])
     }
 
-    @Test func aLeanOnItemOneNamesTheDiscussButtonAndSendsNow() throws {
-        var doc = try steppedDoc()
+    @Test func aLeanOnARowSendsKeepTalking() throws {
+        var doc = try listDoc()
         let q = doc.questions
         doc.toggleLean(q[0].points[0].choiceLabels[0], question: q[0].id, point: q[0].points[0].id)
-        let labels = PromptBarLogic.answersPillLabels(doc: doc, comments: 0)
-        #expect(labels.first == "Lean to 1, keep talking" && labels.last == "Lean to 1")
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc) == ["Next"])
-        doc.toggleRuleOut(q[0].points[0].choiceLabels[1], question: q[0].id, point: q[0].points[0].id)
-        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0).first == "Lean to 1, not 2")
+        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == [PromptBarLogic.keepTalkingLabel])
+        #expect(doc.sendsDiscuss && doc.canSend)
     }
 
-    @Test func nothingTypedAndNothingMarkedKeepsNext() throws {
-        var doc = try steppedDoc()
+    @Test func nothingTypedAndNothingMarkedKeepsTheLeftToDecideLabel() throws {
+        var doc = try listDoc()
         doc.choose(doc.questions[0].points[0].choiceLabels[1], question: doc.questions[0].id, point: doc.questions[0].points[0].id)
         doc.note = "   "
-        #expect(!doc.stepTalksNow)
-        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Next"])
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc).isEmpty)
+        #expect(!doc.isFeedbackOnly)
+        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["2 left to decide"])
     }
 
-    @Test func theLastStepStillSendsTheAnswers() throws {
-        var doc = try steppedDoc()
+    @Test func whenEveryRowIsDecidedTheBarSendsTheDecisions() throws {
+        var doc = try listDoc()
         for question in doc.questions {
             let point = question.points[0]
             if point.select == .reply { doc.setText("Ship it", question: question.id, point: point.id) } else {
                 doc.choose(point.choiceLabels[0], question: question.id, point: point.id)
             }
         }
-        doc.jump(to: 3)
-        #expect(doc.isReview && !doc.stepTalksNow)
-        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Send 3 answers"])
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc) == ["Back"])
+        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Send 3 decisions"])
     }
 
     @Test func askingFromItemOneSendsTheNoteWithTheAnswersSoFarAsKeepTalking() async throws {
@@ -348,7 +334,7 @@ struct ItemsViewTests {
         let q = doc.questions
         doc.choose(q[0].points[0].choiceLabels[1], question: q[0].id, point: q[0].points[0].id)
         doc.note = "Is item 2 a must?"
-        #expect(doc.stepTalksNow && !doc.sendsAnswers)
+        #expect(doc.isFeedbackOnly && !doc.sendsAnswers)
         flow.sendItemDiscuss(
             leaning: doc.leaningIds, ruledOut: doc.ruledOutIds, message: doc.message, itemAnswers: doc.itemAnswers())
         try await waitForReply(captured)

@@ -346,3 +346,30 @@ describe("the tool manifest", () => {
     for (const field of ["kind", "recommendation", "recommendation_why", "items"]) expect(schema.required).not.toContain(field);
   });
 });
+
+describe("WAG-435: look_first", () => {
+  const two = (lookFirst?: unknown) => ({
+    ...base,
+    items: [
+      { id: "a", question: "Q1", options: [{ id: "x", label: "X" }, { id: "y", label: "Y" }], recommendation: "x", recommendation_why: "R", ...(lookFirst === undefined ? {} : { look_first: lookFirst }) },
+      { id: "b", question: "Q2", options: [{ id: "x", label: "X" }, { id: "y", label: "Y" }], recommendation: "y", recommendation_why: "R" },
+    ],
+  });
+
+  test("a look_first reason is kept on the item, and an item without it has no key", () => {
+    const n = normalizeAsk(parseAsk(two("Hard to undo")));
+    expect(n.items[0]!.look_first).toBe("Hard to undo");
+    expect("look_first" in n.items[1]!).toBe(false);
+    expect(Item.parse(JSON.parse(JSON.stringify(n.items[0]))).look_first).toBe("Hard to undo");
+  });
+
+  test("an ask without look_first works as before", () => {
+    expect(normalizeAsk(parseAsk(two())).items.every((i) => !("look_first" in i))).toBe(true);
+  });
+
+  test("a reason of 40 characters is allowed, 41 is refused, empty is refused", () => {
+    expect(KnockAskInput.safeParse(two("x".repeat(40))).success).toBe(true);
+    expect(issuesOf(two("x".repeat(41)))).toContain("look_first");
+    expect(issuesOf(two(" "))).toContain("look_first");
+  });
+});

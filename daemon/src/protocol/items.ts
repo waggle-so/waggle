@@ -92,6 +92,7 @@ function makeItem(parts: {
   options?: Option[];
   recommendation?: string | string[];
   recommendation_why?: string;
+  look_first?: string;
   group?: Group;
 }): Item {
   return compact({
@@ -102,6 +103,7 @@ function makeItem(parts: {
     options: parts.options ?? [],
     recommendation: canonicalRecommendation(parts.select, parts.recommendation),
     recommendation_why: parts.recommendation_why,
+    look_first: parts.look_first,
     group: parts.group,
   });
 }
@@ -116,6 +118,7 @@ function itemFromInput(input: ItemInput, fallback: { recommendation?: string | s
     options: input.options,
     recommendation: input.recommendation ?? fallback.recommendation,
     recommendation_why: input.recommendation_why ?? fallback.recommendation_why,
+    look_first: input.look_first,
     group: input.group,
   });
 }

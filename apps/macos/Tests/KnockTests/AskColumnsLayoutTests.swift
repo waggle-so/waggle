@@ -49,12 +49,4 @@ struct AskColumnsLayoutTests {
     @Test func noWidthGivesTwoEmptyColumns() {
         #expect(AskColumnsLayout.widths(0) == [0, 0])
     }
-
-    /// The step's points sit in the column where the bar showed them: an open answer, nothing in flight. The
-    /// "Ask for…" panel takes their place there, in the column (C5), so the slot stays while it is open.
-    @Test func theStepPointsShowInTheColumnOnlyWhileTheStepCanBeAnswered() {
-        #expect(StepPointsInColumn.shows(isLocked: false, deliveryIdle: true))
-        #expect(!StepPointsInColumn.shows(isLocked: true, deliveryIdle: true))
-        #expect(!StepPointsInColumn.shows(isLocked: false, deliveryIdle: false))
-    }
 }

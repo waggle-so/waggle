@@ -240,7 +240,7 @@ struct QuestionsDocModelTests {
     }
 }
 
-// MARK: Steps (WAG-287)
+// MARK: The list of rows (WAG-435, from the steps of WAG-287)
 
 extension QuestionsDocModelTests {
     private static let three: [Question] = [
@@ -280,22 +280,20 @@ extension QuestionsDocModelTests {
         #expect(CalmOption.pointPick(first, choice: nil) == nil && CalmOption.pointPick(second, choice: nil) == nil)
     }
 
-    @Test func theDocNeedShowsOnEveryQuestionStepButNotTheReview() {
+    @Test func theDocNeedShowsOnTopOfTheList() {
         var model = stepped()
         #expect(model.showsDocNeed)
-        model.next()
+        model.toggleOpen(model.questions[1])
         #expect(model.showsDocNeed)
-        model.jump(to: model.reviewStep)
-        #expect(!model.showsDocNeed)
+        model.toggleOpen(model.questions[1])
+        #expect(model.showsDocNeed)
     }
 
-    @Test func askForMoreDetailIsOnEachStepButNotOnReviewOrWhenSent() {
+    @Test func askForMoreDetailIsUnderTheOpenRowButNotWhenAllAreClosedOrSent() {
         var model = stepped()
         #expect(model.showsAskForDetail)
-        model.next()
-        #expect(model.showsAskForDetail)
-        model.next(); model.next()
-        #expect(model.isReview && !model.showsAskForDetail)
+        model.toggleOpen(model.questions[0])
+        #expect(model.openQuestion == nil && !model.showsAskForDetail)
         #expect(!stepped(status: .resolved).showsAskForDetail)
     }
 
@@ -306,62 +304,49 @@ extension QuestionsDocModelTests {
         #expect(SendFlowController.detailMessage(about: nil, typed: nil) == nil)
     }
 
-    @Test func oneQuestionIsNotStepped() {
-        let model = QuestionsDocModel(request: makeRequest(questions: [questions[1]]))
-        #expect(!model.isStepped && model.nextLabel == nil && model.currentQuestion == nil && !model.canGoBack)
+    @Test func oneQuestionIsNotAList() {
+        var model = QuestionsDocModel(request: makeRequest(questions: [questions[1]]))
+        #expect(!model.isList && model.openQuestion == nil && model.takeLabel == nil)
+        model.toggleOpen(model.questions[0])
+        #expect(model.openQuestion == nil)
     }
 
-    @Test func nextBackAndJumpMoveThroughTheSteps() {
+    @Test func twoQuestionsAreAListAndTheFirstUndecidedRowIsOpen() {
         var model = stepped()
-        #expect(model.step == 0 && model.currentQuestion?.id == "a" && !model.canGoBack)
-        #expect(model.stepCrumb == "Decision 1 of 3" && model.nextLabel == "Next")
-        model.next(); model.next()
-        #expect(model.currentQuestion?.id == "c" && model.canGoBack && model.nextLabel == "Review and send")
-        model.next()
-        #expect(model.isReview && model.currentQuestion == nil && model.nextLabel == nil && model.stepCrumb == "Review")
-        model.next()
-        #expect(model.step == 3)
-        model.back(); model.back(); model.back(); model.back()
-        #expect(model.step == 0)
-        model.jump(to: 2)
-        #expect(model.step == 2)
-        model.jump(to: 9)
-        #expect(model.isReview)
-        model.jump(to: -4)
-        #expect(model.step == 0)
-    }
-
-    @Test func pillsHaveAShortTitleACheckAndALastSendPill() {
-        var model = stepped()
+        #expect(model.isList && model.openQuestion?.id == "a" && model.openIndex == 0)
         model.choose("Yes", question: "a", point: "p1")
-        #expect(model.stepPills.map(\.isDone) == [false, false, false, false])
         model.choose("No", question: "a", point: "p2")
-        model.jump(to: 1)
-        let pills = model.stepPills
-        #expect(pills.count == 4 && pills[0].isDone && pills[1].isCurrent && !pills[0].isCurrent)
-        #expect(pills[3].isSend && pills[3].title == "Send" && !pills[0].isSend)
-        #expect(pills[0].title == "Who can open the…" && pills[1].title == "Comments")
-        // C2: the bar shows the numbers; the full title is in the tooltip.
-        #expect(pills.map(\.number) == ["1", "2", "3", "Send"])
-        #expect(pills[0].help.hasPrefix("1. Who can open the") && !pills[0].help.contains("…") && pills[3].help == "Review and send")
-        model.jump(to: 3)
-        #expect(model.stepPills[3].isCurrent)
+        // The pick that completes the row closes it. One row is open at a time.
+        #expect(model.openQuestion == nil && model.isDecided(model.questions[0]))
+        model.toggleOpen(model.questions[1])
+        #expect(model.openQuestion?.id == "b")
+        model.toggleOpen(model.questions[2])
+        #expect(model.openQuestion?.id == "c" && !model.isOpen(model.questions[1]))
     }
 
-    @Test func reviewRowsListThePicksOrNotDecided() {
+    @Test func progressCountsTheDecidedRows() {
         var model = stepped()
+        #expect(model.progressText == "0 of 3 decided" && model.leftToDecide == 3)
         model.choose("Yes", question: "a", point: "p1")
+        #expect(model.progressText == "0 of 3 decided")
         model.choose("No", question: "a", point: "p2")
         model.choose("No", question: "c", point: "p4")
-        let rows = model.reviewRows
-        #expect(rows.map(\.summary) == ["Yes · No", "Not decided", "No"])
-        #expect(rows.map(\.isDecided) == [true, false, true])
-        #expect(rows[1].title == "Comments" && rows[2].index == 2)
+        #expect(model.progressText == "2 of 3 decided" && model.leftToDecide == 1)
     }
 
-    @Test func aSentAskOpensOnTheReview() {
+    @Test func aLegacyListSendsAPartialSetAndNeverTakes() {
+        var model = stepped()
+        #expect(model.takeLabel == nil && model.takeableCount == 0)
+        model.takeRecommended()
+        #expect(model.answeredCount == 0)
+        model.choose("Yes", question: "c", point: "p4")
+        #expect(model.canSend && model.sendLabel == "Send 1 answer")
+    }
+
+    @Test func aSentAskShowsItsRowsClosedWithThePicks() {
         let model = stepped(status: .waitingOnAgent, answers: [PointAnswer(questionId: "a", pointId: "p1", choice: "Yes", note: nil)])
-        #expect(model.isLocked && model.isReview && model.reviewRows[0].picks == ["Yes"])
+        #expect(model.isLocked && model.openQuestion == nil)
+        #expect(model.pickSummary(model.questions[0]) == "Yes")
     }
 
     // MARK: A new round on a sent ask (WAG-346)
@@ -371,7 +356,6 @@ extension QuestionsDocModelTests {
     @Test func aNewRoundAfterMarkSentOpensFreshAndUnlocked() {
         var model = QuestionsDocModel(request: makeRequest())
         model.choose("Two", question: "plans", point: "count")
-        model.jump(to: 1)
         model.markSent()
         // The same data again: the daemon has not caught up, the sent page stays.
         model.refresh(with: makeRequest())
@@ -379,7 +363,7 @@ extension QuestionsDocModelTests {
         // The agent came back with round 2 on the same case.
         model.refresh(with: makeRequest(questions: roundTwoQuestions, optionsSeq: 1))
         #expect(!model.isLocked && model.questions == roundTwoQuestions)
-        #expect(model.answeredCount == 0 && model.step == 0 && model.note.isEmpty)
+        #expect(model.answeredCount == 0 && model.note.isEmpty)
         #expect(model.canSend(comments: 0, hasFiles: true))
     }
 
@@ -389,7 +373,7 @@ extension QuestionsDocModelTests {
         model.refresh(with: makeRequest(status: .waitingOnAgent, message: "decision"))
         #expect(model.isLocked)
         model.refresh(with: makeRequest(status: .needsYou, message: "decision", optionsSeq: 2))
-        #expect(!model.isLocked && model.step == 0 && model.answeredCount == 0)
+        #expect(!model.isLocked && model.answeredCount == 0)
     }
 
     /// WAG-383: "more detail" sent, the agent answers with a message only. The round stays, the page opens again.
@@ -424,7 +408,7 @@ extension QuestionsDocModelTests {
         controller.refresh(with: makeRequest(questions: roundTwoQuestions))
         #expect(controller.doc?.isLocked == false)
         #expect(controller.doc?.questions == roundTwoQuestions)
-        #expect(controller.doc?.step == 0)
+        #expect(controller.doc?.isList == false)
     }
 
     @Test func sendNeedsAnAnswerANoteOrPinnedComments() {
@@ -458,9 +442,9 @@ struct AskDocMemoryTests {
             ], latestReplyAnswers: [])
         var doc = QuestionsDocModel(request: request)
         doc.choose("Yes", question: "a", point: "p")
-        doc.next()
+        doc.toggleOpen(doc.questions[1])
         memory.save(doc)
-        #expect(memory.doc(for: "m1")?.step == 1 && memory.doc(for: "m1")?.answeredCount == 1)
+        #expect(memory.doc(for: "m1")?.openQuestion?.id == "b" && memory.doc(for: "m1")?.answeredCount == 1)
         doc.markSent()
         memory.save(doc)
         #expect(memory.doc(for: "m1") == nil)

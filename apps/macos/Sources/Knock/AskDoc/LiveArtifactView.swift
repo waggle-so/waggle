@@ -24,6 +24,8 @@ final class LiveArtifactModel: ObservableObject {
     }
     @Published private(set) var contents: [String: Content] = [:]
     @Published private(set) var anchorRequest: SandboxedHTMLView.AnchorRequest?
+    /// WAG-435: the anchor of the page on show (the figure's snapshot scrolls to it); `nil` for the top.
+    @Published private(set) var shownAnchor: String?
     private var anchorToken = 0
     /// WAG-307: the case's one comment store. The box draws its pins; `nil` draws none.
     let commentsStore: CommentsSessionStore?
@@ -75,6 +77,7 @@ final class LiveArtifactModel: ObservableObject {
     func apply(_ link: ArtifactLink?) {
         guard let link else { return }
         if let tabId = link.tabId { select(tabId) }
+        shownAnchor = link.anchor
         guard let anchor = link.anchor else { return }
         if let tab = selectedTab, tab.kind == .screenshots {
             Task { await flipSet(tab, toAnchor: anchor) }
@@ -112,6 +115,7 @@ final class LiveArtifactModel: ObservableObject {
               token == decisionToken
         else { return }
         if let id = target.tabId { select(id) }
+        shownAnchor = target.anchor
         if let anchor = target.anchor { scroll(toAnchor: anchor) }
         // The strip shows only the decision's images; its first image (or the anchored one) opens.
         commentsStore?.showDecisionGroup(target.group)

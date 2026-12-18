@@ -163,7 +163,7 @@ enum ArtifactTabs {
     /// The one script an anchor link runs in the sandboxed page. It posts a `waggle:anchor` message, so a
     /// page can react itself, then scrolls to the element with that id or `data-waggle-anchor` and
     /// outlines it for a moment. No network and no way back to the app.
-    static func anchorScript(_ anchor: String) -> String {
+    static func anchorScript(_ anchor: String, instant: Bool = false) -> String {
         let data = (try? JSONEncoder().encode(anchor)) ?? Data("\"\"".utf8)
         let literal = String(data: data, encoding: .utf8) ?? "\"\""
         return """
@@ -171,7 +171,8 @@ enum ArtifactTabs {
         var el=document.getElementById(a);
         if(!el){var all=document.querySelectorAll("[data-waggle-anchor]");for(var i=0;i<all.length;i++){if(all[i].getAttribute("data-waggle-anchor")===a){el=all[i];break;}}}
         if(!el)return;
-        try{el.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){el.scrollIntoView();}
+        try{el.scrollIntoView({behavior:"\(instant ? "instant" : "smooth")",block:"center"});}catch(e){el.scrollIntoView();}
+        \(instant ? "if(true)return;" : "")
         var s=el.style,o=s.outline,f=s.outlineOffset;s.outline="3px solid #F2B01E";s.outlineOffset="3px";
         setTimeout(function(){s.outline=o;s.outlineOffset=f;},1600);})(\(literal))
         """

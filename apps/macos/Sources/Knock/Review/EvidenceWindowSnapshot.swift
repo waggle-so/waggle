@@ -14,6 +14,12 @@ enum EvidenceWindowSnapshot {
 
     static func scheduleIfRequested(delay: TimeInterval = 4) {
         let environment = ProcessInfo.processInfo.environment
+        // `KNOCK_EVIDENCE_APPEARANCE=light|dark` (WAG-435): pins the app's appearance for a capture.
+        switch environment["KNOCK_EVIDENCE_APPEARANCE"] {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
         guard !scheduled,
               let path = environment["KNOCK_EVIDENCE_WINDOW_SHOT"] ?? environment["KNOCK_EVIDENCE_SNAPSHOT"]
         else { return }

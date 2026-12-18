@@ -39,19 +39,16 @@ enum AskCrumbs {
 }
 
 extension AskCrumbs {
-    /// The one crumb of every screen (WAG-333): the case page and the full size column build it here.
-    /// A stepped ask drops the ask number and names the step instead.
+    /// The one crumb of every screen (WAG-333): the case page and the full size column build it here. A list of
+    /// decisions (WAG-435) is one page, so it has no step in the crumb.
     static func screenLine(
         task: KnockTask, sessionTitle: String?, runtime: String, askNumber: Int?, doc: QuestionsDocModel?
     ) -> String {
-        let stepped = doc?.isStepped == true
-        return line(
-            breadcrumb: breadcrumb(task: task, sessionTitle: sessionTitle), runtime: runtime,
-            askNumber: stepped ? nil : askNumber, step: stepped ? doc?.stepCrumb : nil)
+        line(breadcrumb: breadcrumb(task: task, sessionTitle: sessionTitle), runtime: runtime, askNumber: askNumber, step: nil)
     }
 
-    /// The case title shows once per screen (WAG-333). A stepped ask shows each question as the title.
-    static func showsCaseTitle(doc: QuestionsDocModel?) -> Bool { doc?.isStepped != true }
+    /// The case title shows once per screen (WAG-333). A list of decisions shows it too: its rows hold the questions.
+    static func showsCaseTitle(doc: QuestionsDocModel?) -> Bool { true }
 }
 
 /// The need as the case map mockup's `.need` box (decision 2026-11-10): the need fill, radius 10, padding 11/13,
