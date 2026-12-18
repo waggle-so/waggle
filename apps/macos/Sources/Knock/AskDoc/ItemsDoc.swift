@@ -60,7 +60,8 @@ extension QuestionPoint {
         }
         self.init(
             id: item.id, text: item.question ?? fallbackText, options: options, itemId: item.id, select: item.select,
-            max: item.max, recommended: recommended, recommendationWhy: item.recommendationWhy)
+            max: item.max, recommended: recommended, recommendationWhy: item.recommendationWhy,
+            lookFirst: item.lookFirst)
     }
 
     /// The same point with `hidesText` set.

@@ -85,6 +85,8 @@ struct CasePaneDetailView: View {
     @ObservedObject private var commentsStore: CommentsSessionStore
     /// The live artifact of the page and its tabs (WAG-276).
     @StateObject private var liveArtifact: LiveArtifactModel
+    /// WAG-435: the thumbnail of each row of a decision list.
+    @StateObject private var rowArtifacts = RowArtifactsModel()
     /// WAG-410: "Continue in a new session" for a case whose agent session ended. Starts only on a click.
     @StateObject private var continueSession = ContinueEvidence.makeModel()
     /// Failures hidden on the status line (C10).
@@ -426,7 +428,9 @@ struct CasePaneDetailView: View {
 
     /// The page's one layout at the pane's width (C1): artifact beside the column, folded to the pinned bar, or no artifact.
     private var pageLayout: AskLayout.Layout {
-        AskLayout.layout(width: decisionWidth, hasArtifact: detail.case.hasArtifact, preferred: paneWidths.decisionColumnWidth)
+        // WAG-435: a list of decisions is the page; each open row holds its own artifact.
+        if askDoc.doc?.isList == true { return .page }
+        return AskLayout.layout(width: decisionWidth, hasArtifact: detail.case.hasArtifact, preferred: paneWidths.decisionColumnWidth)
     }
 
     /// The artifact beside the column. An artifact opened in the page's own panel or full page takes its place.
@@ -453,7 +457,7 @@ struct CasePaneDetailView: View {
                             model: liveArtifact, composer: sendFlow.composer, caseKind: detail.case.kind, client: model.client,
                             onOpen: { openReview(.artifactOpenedFull) }, onInteract: { recordPreviewInteraction() },
                             fillsHeight: true, onOpenWindow: openTabInWindow, onOpenBrowser: openTabInBrowser,
-                            canComment: !isAnswerDisplayLocked, followsComposer: askDoc.doc?.isStepped != true)
+                            canComment: !isAnswerDisplayLocked, followsComposer: askDoc.doc?.isList != true)
                             .coachMarkAnchor(.artifact)
                             .padding(Theme.AskDoc.Chrome.artInset)
                             .frame(maxWidth: .infinity)
@@ -478,7 +482,6 @@ struct CasePaneDetailView: View {
                             .frame(maxWidth: .infinity)
                         if let open = askDoc.open, open.placement == .beside {
                             ArtifactPanelView(controller: askDoc, open: open, isLocked: isAnswerDisplayLocked)
-                                .onChange(of: askDoc.doc?.step) { _, _ in followStepInPanel() }
                                 .transition(reduceMotion ? .identity : .move(edge: .trailing))
                         }
                     }
@@ -1001,8 +1004,8 @@ struct CasePaneDetailView: View {
     /// does not list again. A live round lists its options once, in the column (C1), and shows no card.
     @ViewBuilder
     private func pageDecision(showsPick: Bool) -> some View {
-        if let doc = askDoc.doc, doc.isStepped {
-            steppedBody(doc)
+        if let doc = askDoc.doc, doc.isList {
+            listBody(doc)
         } else {
             documentBody(showsPick: showsPick)
         }
@@ -1044,59 +1047,73 @@ struct CasePaneDetailView: View {
         }
     }
 
-    /// A decision with several questions, one step at a time (WAG-287): the step bar, then the usual page
-    /// of that question, or the summary on the last step.
+    /// An ask with several decisions (WAG-435): the title, the need and one list of rows. The open row holds its
+    /// options and, beside or under them, the live artifact box.
     @ViewBuilder
-    private func steppedBody(_ doc: QuestionsDocModel) -> some View {
+    private func listBody(_ doc: QuestionsDocModel) -> some View {
         let binding = Binding(get: { askDoc.doc ?? doc }, set: { askDoc.doc = $0 })
         VStack(alignment: .leading, spacing: Theme.AskDoc.Column.needGap) {
-            // `.steps`: 8 under the step bar; `h1`: 10 under the title.
-            StepBarView(doc: binding)
-                .padding(.bottom, 8 - Theme.AskDoc.Column.needGap)
-            if let question = doc.currentQuestion {
-                VStack(alignment: .leading, spacing: Theme.AskDoc.Column.titleGap) {
-                    // The group title is in the step's tooltip (C2); the step title is the question, once.
-                    SourcedText(
-                        text: question.title, style: headerWidth.titleStyle, color: Theme.Colors.ink,
-                        target: AskCommentTarget(.question, itemId: question.id), weight: .semibold)
-                        .textSelection(.enabled)
-                    // Every step shows the need of the request with its own step label (WAG-334), so a later
-                    // step is never an empty page. Its pick or recommendation card follows in `questionStep`.
-                    NeedCalloutView(need: detail.case.need, why: detail.case.why, labelAbove: doc.sectionLabel(of: question))
-                }
-                questionStep(question, doc: binding)
-                // The step's points in the column, above the answer box (C1); the bar keeps Back, Next and Send.
-                StepPointsInColumn(
-                    question: question, doc: binding, sendFlow: sendFlow, composer: sendFlow.composer,
-                    deliveryState: sendFlow.deliveryState, isLocked: isAnswerDisplayLocked)
-                SourcesButtonSlot()
-            } else {
-                Text("Send your \(doc.questions.count) decisions?")
-                    .knockTextStyle(headerWidth.titleStyle)
-                    .foregroundColor(Theme.Colors.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                ReviewStepView(doc: binding)
+            VStack(alignment: .leading, spacing: Theme.AskDoc.Column.titleGap) {
+                AskTitleView(heading: detail.case.roundHeading, title: detail.case.title, width: headerWidth)
+                    .coachMarkAnchor(.round)
+                NeedCalloutView(
+                    need: detail.case.displayNeed(planRounds: detail.planRounds),
+                    why: detail.case.currentWhy,
+                    labelAbove: detail.case.plan.map { PlanText.progressLabel($0.stage) })
             }
+            SourcesButtonSlot()
+            if let instruction = detail.case.roundHeading?.instruction {
+                RoundInstructionView(text: instruction)
+            }
+            DecisionListView(
+                doc: binding, composer: sendFlow.composer, rowArtifacts: rowArtifacts,
+                isLocked: isAnswerDisplayLocked || sendFlow.deliveryState.state != .idle,
+                artifactBox: detail.case.hasArtifact ? { AnyView(rowArtifactBox) } : nil,
+                onAskForDetail: { sendFlow.askForMoreDetail(about: $0) },
+                onAskForDetailFormat: { sendFlow.askForMoreDetail(format: $0, about: $1) },
+                onOpenArtifact: { openReview(.artifactOpenedFull, revision: liveArtifact.selectedTab?.revision) })
+                .environment(\.optionPeek) { itemId, position in peekOption(itemId: itemId, position: position, doc: doc) }
+                .onChange(of: doc.openIndex) { _, open in
+                    if open == nil, sendFlow.composer.isAskingForDetail { sendFlow.composer.cancelAskingForDetail() }
+                }
         }
-        .id(doc.step)
-        .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(x: 6)))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: doc.step)
+        .task(id: rowArtifactsKey) {
+            rowArtifacts.refresh(request: detail.case, doc: askDoc.doc ?? doc, tabs: detail.artifactTabs(), client: model.client)
+        }
     }
 
-    private func questionStep(_ question: Question, doc: Binding<QuestionsDocModel>) -> some View {
-        let revision = detail.revisions.map(\.n).max() ?? 1
-        return QuestionSectionView(
-            question: question, doc: doc, cards: [],
-            selectedCardId: askDoc.open.flatMap { $0.questionId == question.id ? $0.card.id : nil },
-            lastTarget: askDoc.lastTarget,
-            onOpen: { card, target in openArtifact(card, question: question.id, target: target) },
-            showsHeader: false, showsPoints: !DecisionDock.optionsInDock(.step), showsPicks: true)
+    /// What the thumbnails depend on: the tabs and the picks.
+    private var rowArtifactsKey: String {
+        let picks = askDoc.doc?.drafts.map { "\($0.key.pointId)=\($0.value.choice ?? "")\($0.value.choices)" }.sorted().joined(separator: ";") ?? ""
+        return detail.artifactTabs().map { "\($0.id)@\($0.revision)" }.joined(separator: ",") + "|" + picks
+    }
+
+    /// The live box inside the open row (C4): the artifact beside the options, or stacked when the row is narrow.
+    private var rowArtifactBox: some View {
+        DecisionArtifactView(
+            model: liveArtifact, composer: sendFlow.composer, caseKind: detail.case.kind, client: model.client,
+            onOpen: { openReview(.artifactOpenedFull, revision: liveArtifact.selectedTab?.revision) },
+            onInteract: { recordPreviewInteraction() },
+            fillsHeight: false, onOpenWindow: openTabInWindow, onOpenBrowser: openTabInBrowser,
+            canComment: !isAnswerDisplayLocked, followsComposer: false)
+            .coachMarkAnchor(.artifact)
+    }
+
+    /// An option is under the pointer or the keyboard focus: the box shows its artifact or anchor. When it ends,
+    /// the box goes back to the decision of the open row.
+    private func peekOption(itemId: String, position: Int?, doc: QuestionsDocModel) {
+        guard let item = detail.case.items.first(where: { $0.id == itemId }) else { return }
+        if let position, position >= 1, position <= item.options.count {
+            liveArtifact.follow(option: item.options[position - 1])
+        } else {
+            followDecision(decisionFocus)
+        }
     }
 
     /// The folded artifact: a bar at the top of the column that stays on screen (C1).
     private var pinnedArtifactBar: some View {
         PinnedArtifactBar(
-            model: liveArtifact, composer: sendFlow.composer, followsComposer: askDoc.doc?.isStepped != true,
+            model: liveArtifact, composer: sendFlow.composer, followsComposer: askDoc.doc?.isList != true,
             onOpen: { openReview(.artifactOpenedFull, revision: liveArtifact.selectedTab?.revision) })
             .coachMarkAnchor(.artifact)
     }
@@ -1147,15 +1164,6 @@ struct CasePaneDetailView: View {
             }
         }
         .padding(.top, 6)
-    }
-
-    /// The side panel shows the question of the current step. The review step leaves it as it is.
-    private func followStepInPanel() {
-        guard let doc = askDoc.doc, let question = doc.currentQuestion, let open = askDoc.open, open.placement == .beside,
-              open.questionId != question.id else { return }
-        let revision = detail.revisions.map(\.n).max() ?? 1
-        let card = ArtifactCardModel.cards(for: detail.case, revision: revision, question: question).first ?? open.card
-        askDoc.retarget(card: card, questionId: question.id)
     }
 
     /// A card's Open: this page or its panel, or outside it (a window, the browser).
@@ -1230,9 +1238,7 @@ struct CasePaneDetailView: View {
             if askDoc.doc != nil, !isAnswerDisplayLocked, sendFlow.deliveryState.state == .idle {
                 AnswersBarView(
                     doc: Binding(get: { askDoc.doc ?? QuestionsDocModel(request: detail.case, itemAnswers: Self.sentItemAnswers(detail)) }, set: { askDoc.doc = $0 }),
-                    sendFlow: sendFlow, deliveryState: sendFlow.deliveryState, isChanging: sendFlow.isEditingLockedAnswer,
-                    maxPointsHeight: DecisionDock.cap(.step, windowHeight: decisionHeight) ?? DecisionDock.minCap,
-                    pointsInColumn: inColumn)
+                    sendFlow: sendFlow, deliveryState: sendFlow.deliveryState, isChanging: sendFlow.isEditingLockedAnswer)
                     .disabled(isOffline)
             }
         case .decide where DoneNote.message(for: detail.case) != nil:

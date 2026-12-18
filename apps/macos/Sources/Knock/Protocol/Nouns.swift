@@ -994,6 +994,8 @@ struct QuestionPoint: Codable, Equatable, Sendable, Identifiable {
     /// The labels of the recommended options; the suggested reply text with `.reply`.
     var recommended: [String] = []
     var recommendationWhy: String? = nil
+    /// WAG-435: the reason to look at this point first; a honey chip on the row.
+    var lookFirst: String? = nil
     /// True when the question above already says this text (a lone item with no group): the point does not repeat it.
     var hidesText = false
 

@@ -166,7 +166,6 @@ struct ArtifactPanelView: View {
                 }
             }
             ArtifactViewerView(viewModel: controller.viewer, isLocked: isLocked)
-            if let doc = controller.doc, doc.isStepped { stepFooter(doc) }
         }
         .frame(width: Theme.AskDoc.Metrics.panelWidth)
         .frame(maxHeight: .infinity)
@@ -176,20 +175,6 @@ struct ArtifactPanelView: View {
         .background(EscapeKeyCatcher(
             shouldHandle: { !HomeLink.textInputHasFocus(in: $0) },
             onEscape: controller.close))
-    }
-
-    /// The same Back and Next as the bottom bar: the panel shows the question of the current step.
-    private func stepFooter(_ doc: QuestionsDocModel) -> some View {
-        HStack(spacing: 10) {
-            if doc.canGoBack { StepBackButton { controller.doc?.back() } }
-            Text(doc.stepCrumb)
-                .knockTextStyle(Theme.AskDoc.Typography.crumbs12)
-                .foregroundColor(Theme.AskDoc.Colors.quiet)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let next = doc.nextLabel { StepNextButton(label: next) { controller.doc?.next() } }
-        }
-        .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14))
-        .overlay(Rectangle().fill(Theme.Colors.line).frame(height: 1), alignment: .top)
     }
 
     private func reload() {

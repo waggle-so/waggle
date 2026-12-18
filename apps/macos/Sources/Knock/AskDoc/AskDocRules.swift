@@ -27,22 +27,21 @@ enum AskOptionsPlace: Equatable {
 
 /// The decision layouts that have a fixed bottom bar (WAG-291): today the full-size workspace and an artifact
 /// opened as the page's full page. On each, the options to decide sit in the bar and never in the scroll above it;
-/// the review step has no options, only the picks summary. The pane's decision column is the other way round: its
-/// options scroll with the page and its bar holds only the answer box and the send row (`AskLayout`, C1).
+/// a list of decisions (WAG-435) has its options in the open row of the page, so its bar holds only the note and the
+/// send row. The pane's decision column is the other way round: its options scroll with the page and its bar holds
+/// only the answer box and the send row (`AskLayout`, C1).
 enum DecisionLayout: CaseIterable, Equatable {
     /// A simple ask: the options, the note and Decide.
     case single
-    /// One step of a decision step by step: the points of the step, the note, Back and Next.
-    case step
-    /// The last step: the picks summary scrolls, Send stays in the bar.
-    case review
+    /// An ask with several decisions (WAG-435): one list of rows, the options in the open row, "Take" and Send in the bar.
+    case list
     /// A plan question beside its artifact: the option cards in the bottom of the right column.
     case plan
 }
 
 enum DecisionDock {
     /// Options live in the bar on every layout that has any.
-    static func optionsInDock(_ layout: DecisionLayout) -> Bool { layout != .review }
+    static func optionsInDock(_ layout: DecisionLayout) -> Bool { layout != .list }
 
     /// The tallest the options part of a step bar gets: about 40% of the window height.
     static let stepShare: CGFloat = 0.4
@@ -53,17 +52,15 @@ enum DecisionDock {
 
     static func cap(_ layout: DecisionLayout, windowHeight: CGFloat) -> CGFloat? {
         switch layout {
-        case .step: max(minCap, windowHeight * stepShare)
         case .plan: max(minCap, windowHeight * planShare)
-        case .single, .review: nil
+        case .single, .list: nil
         }
     }
 
     /// Which layout a case page is in.
     static func layout(_ doc: QuestionsDocModel?, hasPlanBesideArtifact: Bool) -> DecisionLayout {
         if hasPlanBesideArtifact { return .plan }
-        guard let doc, doc.isStepped else { return .single }
-        return doc.currentQuestion == nil ? .review : .step
+        return doc?.isList == true ? .list : .single
     }
 }
 

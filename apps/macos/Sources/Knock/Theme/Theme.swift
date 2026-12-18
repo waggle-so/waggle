@@ -52,6 +52,8 @@ enum Theme {
         static let honeySoft = Color(light: 0xFDF4DA, dark: 0x3A2F12)
         /// The one place honey is text: the "recommended" tag (AA-ish on honeySoft).
         static let recommendedTagText = Color(light: 0xC98A00, dark: 0xF2B01E)
+        /// WAG-435: the text of the "look first" chip on a decision row (on `honeySoft`).
+        static let lookFirstText = Color(light: 0x8A5F00, dark: 0xF2B01E)
 
         // MARK: Request page mockups (decision 2026-11-10, STYLE-AUDIT.md §1)
 
