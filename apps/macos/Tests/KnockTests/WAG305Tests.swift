@@ -55,35 +55,24 @@ struct WAG305Tests {
 
     // MARK: Button words
 
-    @Test func theStepsButtonSaysNextThenSends() {
+    @Test func theListButtonSendsAnswersAndHasNoNextOrBack() {
         var doc = QuestionsDocModel(request: ask(questionCount: 3))
-        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Next"])
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc).isEmpty)
-        doc.next()
-        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Next"])
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc) == ["Back"])
-        doc.next()
-        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Review and send"])
-        doc.next()
-        #expect(doc.isReview)
         #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Send answers"])
+        #expect(PromptBarLogic.answersQuietLabels(doc: doc).isEmpty)
+        doc.choose("One", question: "q1", point: "p")
+        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Send 1 answer"])
+        #expect(PromptBarLogic.answersQuietLabels(doc: doc).isEmpty)
     }
 
-    @Test func pinnedCommentsOnAStepSendNowAndNextGoesQuiet() {
-        var doc = QuestionsDocModel(request: ask(questionCount: 3))
-        #expect(doc.stepTalksNow(comments: 1))
-        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 1) == ["Send comments"])
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc, comments: 1) == ["Next"])
-        doc.next()
-        #expect(PromptBarLogic.answersQuietLabels(doc: doc, comments: 2) == ["Back", "Next"])
-        doc.jump(to: 3)
-        #expect(doc.isReview && !doc.stepTalksNow(comments: 2))
+    @Test func pinnedCommentsOnAListSendFeedback() {
+        let doc = QuestionsDocModel(request: ask(questionCount: 3))
+        #expect(doc.canSend(comments: 1))
+        #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 1) == ["Send feedback", "Send answers"])
     }
 
     @Test func theSendButtonCountsAnswersAndComments() {
         var doc = QuestionsDocModel(request: ask(questionCount: 2))
         doc.choose("One", question: "q1", point: "p")
-        doc.jump(to: 2)
         #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 0) == ["Send 1 answer"])
         #expect(PromptBarLogic.answersPillLabels(doc: doc, comments: 2) == ["Send 1 answer + 2 comments", "Send 1 answer"])
     }
@@ -108,13 +97,11 @@ struct WAG305Tests {
         #expect(!AskPanelLayout.showsPickBlock(ask(questionCount: 3)))
     }
 
-    @Test @MainActor func theWorkspaceControllerOpensOnStepOneAndTheReviewStep() {
+    @Test @MainActor func theWorkspaceControllerOpensTheListOnTheFirstRow() {
         let controller = AskDocController(client: KnockClient(socketPath: "/tmp/knock-test-none.sock"), request: ask(questionCount: 3))
-        #expect(controller.doc?.isStepped == true)
-        #expect(controller.doc?.currentQuestion?.id == "q1")
-        controller.doc?.jump(to: 3)
-        #expect(controller.doc?.isReview == true)
-        #expect(controller.doc?.reviewRows.count == 3)
+        #expect(controller.doc?.isList == true)
+        #expect(controller.doc?.openQuestion?.id == "q1")
+        #expect(controller.doc?.questions.count == 3)
     }
 
     @Test @MainActor func theWorkspaceSharesItsAnswersWithThePane() {

@@ -64,7 +64,7 @@ struct ItemOptionModelTests {
         #expect(doc.leaningIds == ["i1/cards"] && doc.ruledOutIds == ["i4/table"])
         #expect(doc.sendsDiscuss && doc.canSend && !doc.sendsAnswers)
         #expect(doc.sendLabel == PromptBarLogic.keepTalkingLabel)
-        #expect(doc.reviewRows[0].summary == "Leaning: Cards")
+        #expect(doc.markLines(doc.questions[0]) == ["Leaning: Cards"])
     }
 
     @Test func aReplyPointHasNoLeanOrRuleOut() {
@@ -166,6 +166,5 @@ struct ItemOptionModelTests {
 
     @Test func oneNoteAndOnePlaceholderForOneOrMany() {
         #expect(PromptBarLogic.placeholder(.steps) == PromptBarLogic.placeholder(.decide))
-        #expect(doc().nextLabel == "Next")
     }
 }

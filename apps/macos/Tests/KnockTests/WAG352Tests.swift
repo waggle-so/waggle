@@ -162,12 +162,15 @@ struct WAG352Tests {
         #expect(first?.index == 0 && first?.count == 2)
         #expect(first?.options.map(\.id) == ["a", "b"] && first?.recommended == ["a"] && first?.chosen == [])
         doc.choose("B", question: "i1", point: "i1")
+        // The pick closed the row: no row, no focus. Opening it again shows the pick.
+        #expect(DecisionFocus.make(case: c, doc: doc) == nil)
+        doc.toggleOpen(doc.questions[0])
         #expect(DecisionFocus.make(case: c, doc: doc)?.chosen == ["b"])
-        doc.next()
+        doc.toggleOpen(doc.questions[1])
         let second = DecisionFocus.make(case: c, doc: doc)
         #expect(second?.index == 1 && second?.options.map(\.id) == ["c", "d"])
-        doc.next()
-        #expect(doc.isReview && DecisionFocus.make(case: c, doc: doc) == nil)
+        doc.toggleOpen(doc.questions[1])
+        #expect(doc.openQuestion == nil && DecisionFocus.make(case: c, doc: doc) == nil)
     }
 
     @Test func aRequestWithOneDecisionHasNoFocus() {

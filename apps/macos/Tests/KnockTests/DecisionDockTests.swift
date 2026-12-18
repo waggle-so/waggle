@@ -3,20 +3,20 @@ import Testing
 
 @Suite struct DecisionDockTests {
     @Test func theOptionsAreInTheDockOnEveryLayout() {
-        for layout in [DecisionLayout.single, .step, .plan] {
+        for layout in [DecisionLayout.single, .plan] {
             #expect(DecisionDock.optionsInDock(layout), "\(layout)")
         }
     }
 
-    @Test func theReviewStepKeepsOnlySendInTheBar() {
-        #expect(!DecisionDock.optionsInDock(.review))
+    @Test func theListKeepsTheOptionsInTheRowsNotTheBar() {
+        #expect(!DecisionDock.optionsInDock(.list))
+        #expect(DecisionDock.cap(.list, windowHeight: 1000) == nil)
     }
 
     @Test func theCapsFollowTheWindowHeight() {
-        #expect(DecisionDock.cap(.step, windowHeight: 1000) == 400)
         #expect(DecisionDock.cap(.plan, windowHeight: 1000) == 450)
         #expect(DecisionDock.cap(.single, windowHeight: 1000) == nil)
-        #expect(DecisionDock.cap(.step, windowHeight: 100) == DecisionDock.minCap)
+        #expect(DecisionDock.cap(.plan, windowHeight: 100) == DecisionDock.minCap)
     }
 
     @Test func theOpenMenuListsFullSizeWindowAndBrowserForAPage() {

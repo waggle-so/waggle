@@ -85,19 +85,4 @@ struct ContextLineTests {
         #expect(PreviousAnswer.label(item(replyId: "r", answers: answers, options: [])) == "You answered 2 questions")
         #expect(PreviousAnswer.label(item(replyId: "r", message: "Go ahead", options: [])) == "You replied")
     }
-
-    // MARK: the step bar
-
-    @Test func theStepBarShowsNumbersWithTheFullTitleInTheTooltip() {
-        var first = Question(id: "q1", title: "Where does the decision sit on the page?", now: nil, points: [
-            QuestionPoint(id: "p1", text: "Where?", options: ["Here", "There"])], artifactRef: nil, variants: nil, variantLabel: nil)
-        first.groupTitle = "Base rules"
-        let second = Question(id: "q2", title: "How do we show the options once?", now: nil, points: [
-            QuestionPoint(id: "p2", text: "How?", options: ["One list", "Two"])], artifactRef: nil, variants: nil, variantLabel: nil)
-        #expect(QuestionsDocModel.stepHelp(first, index: 0) == "1. Where does the decision sit on the page?\nBase rules")
-        #expect(QuestionsDocModel.stepHelp(second, index: 1) == "2. How do we show the options once?")
-        let send = QuestionsDocModel.StepPill(index: 2, title: "Send", isCurrent: false, isDone: false, isSend: true, help: "Review and send")
-        let step = QuestionsDocModel.StepPill(index: 1, title: "How do…", isCurrent: true, isDone: false, isSend: false)
-        #expect(send.number == "Send" && step.number == "2")
-    }
 }
