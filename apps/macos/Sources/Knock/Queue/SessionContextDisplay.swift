@@ -45,7 +45,7 @@ enum SessionContextDisplay {
     /// else its goal (the first prompt), else the project name. Never the agent's last message
     /// (`said`): that is a status update.
     static func summary(_ session: SessionInfo) -> String {
-        SessionTitle.pick(session) ?? session.project
+        SessionTitle.pick(session) ?? (session.project.hasPrefix("/") ? ProjectName.display(project: session.project) : session.project)
     }
 
     /// A last action older than this is not "doing now" any more (HAIL-124).

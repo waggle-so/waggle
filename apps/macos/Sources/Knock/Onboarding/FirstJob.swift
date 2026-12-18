@@ -31,7 +31,7 @@ struct OnboardingProject: Equatable, Identifiable {
 
     /// The key two sessions or asks share when they are about the same project.
     static func key(forProject project: String) -> String {
-        ProjectName.display(project: project).lowercased()
+        ProjectName.key(project: project)
     }
 }
 

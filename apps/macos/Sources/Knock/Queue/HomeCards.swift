@@ -24,7 +24,8 @@ enum HomeCards {
     }
 
     struct Card: Equatable, Identifiable {
-        /// The lower-cased project name: asks and sessions of one name share a card.
+        /// The project key (`ProjectName.key`): asks and sessions of one project share a card. A repo is one
+        /// project for all its worktrees, and two repos with one folder name are two.
         let id: String
         let name: String
         let state: State
@@ -71,9 +72,34 @@ enum HomeCards {
         }
     }
 
+    /// One working agent (WAG-437, C9): a live session that is busy or holds an answer, or a task with an ask
+    /// the agent still holds when no live session is left for it. The Working list has one row for each.
+    struct Worker: Equatable, Identifiable {
+        /// The session id, or "task:<id>" for an ask whose session is gone.
+        let id: String
+        let taskId: String
+        /// `ProjectName.key` of the project: the card it belongs to.
+        let projectKey: String
+        /// The project in plain words.
+        let name: String
+        /// The descriptive title of this session (WAG-279), nil when only the folder name is known.
+        let sessionTitle: String?
+        /// What it does now.
+        let line: String
+        let agents: [String]
+        /// The newest ask of this session's task: what a click opens.
+        let openCaseId: String?
+        let latestAt: Date
+        let ago: String
+        /// The daemon's project text.
+        let project: String
+    }
+
     struct Overview: Equatable {
         let summary: Summary
         let cards: [Card]
+        /// One entry for each working agent, newest first.
+        var workers: [Worker] = []
         static let empty = Overview(summary: Summary(waiting: 0, inProgress: 0, decidedToday: 0), cards: [])
     }
 
@@ -94,7 +120,7 @@ enum HomeCards {
         for item in allCases {
             let name = ProjectName.display(project: item.project)
             guard hasLetters(name) else { continue }
-            let key = name.lowercased()
+            let key = ProjectName.key(project: item.project)
             casesByKey[key, default: []].append(item)
             names[key] = names[key] ?? name
         }
@@ -102,9 +128,10 @@ enum HomeCards {
         for session in live {
             // A session belongs to the card of its asks; one with no asks yet has the card of its project.
             let owned = SessionActivity.asks(for: session, in: allCases).first
-            let name = owned.map { ProjectName.display(project: $0.project) } ?? ProjectName.display(project: session.project)
+            let project = owned?.project ?? session.project
+            let name = ProjectName.display(project: project)
             guard hasLetters(name) else { continue }
-            let key = name.lowercased()
+            let key = ProjectName.key(project: project)
             sessionsByKey[key, default: []].append(session)
             names[key] = names[key] ?? name
         }
@@ -123,8 +150,52 @@ enum HomeCards {
 
         let waiting = allCases.filter { activeIds.contains($0.id) && $0.status == .needsYou }.count
         let decided = allCases.filter { !activeIds.contains($0.id) && settledToday($0, now: now, calendar: calendar) }.count
-        let summary = Summary(waiting: waiting, inProgress: cards.filter { $0.state == .working }.count, decidedToday: decided)
-        return Overview(summary: summary, cards: cards)
+        let workers = workers(allCases: allCases, activeCases: activeCases, sessions: sessions, now: now)
+        let summary = Summary(waiting: waiting, inProgress: workers.count, decidedToday: decided)
+        return Overview(summary: summary, cards: cards, workers: workers)
+    }
+
+    /// WAG-437 (C9): one worker for each live session that works (busy, or an answer it holds), and one for each
+    /// task with a held ask and no live session. A session with an ask that needs you is in Needs you instead.
+    private static func workers(allCases: [Case], activeCases: [Case], sessions: [SessionInfo], now: Date) -> [Worker] {
+        let held = activeCases.filter { $0.status == .waitingOnAgent && !$0.isDone && !AnswerGrouping.isClosed($0) }
+        let needsYouTasks = Set(activeCases.filter { $0.status == .needsYou }.map(\.taskId))
+        var claimed = Set<String>()
+        var out: [Worker] = []
+        func worker(id: String, taskId: String, session: SessionInfo?, waiting: Case?) -> Worker? {
+            let own = allCases.filter { $0.taskId == taskId }.sorted(by: newestFirst)
+            let project = own.first?.project ?? session?.project ?? ""
+            let name = ProjectName.display(project: project)
+            guard hasLetters(name) else { return nil }
+            let at = (own.compactMap { latestMoment($0) } + [session.flatMap { AgentStatus.lastActivity($0, cases: own) }].compactMap { $0 }).max()
+                ?? .distantPast
+            var agents: [String] = []
+            for label in own.map(\.runtimeLabel) + (session.map { [$0.runtimeLabel] } ?? []) where !agents.contains(label) {
+                agents.append(label)
+            }
+            return Worker(
+                id: id, taskId: taskId, projectKey: ProjectName.key(project: project), name: name,
+                sessionTitle: session.flatMap(SessionTitle.pick) ?? SessionTitle.forTask(taskId, in: sessions),
+                line: workingLine(waiting: waiting, session: session, now: now), agents: agents,
+                openCaseId: own.first?.id, latestAt: at,
+                ago: at == .distantPast ? "" : CaseTimes.agoLabel(since: at, now: now), project: project)
+        }
+        for session in sessions where session.state == .live {
+            if !session.taskId.isEmpty { claimed.insert(session.taskId) }
+            if needsYouTasks.contains(session.taskId) { continue }
+            let waiting = held.filter { $0.taskId == session.taskId }.max { $0.createdAt < $1.createdAt }
+            let busy = AgentStatus.forSession(session, cases: activeCases) == .working
+            guard waiting != nil || busy, let one = worker(id: session.id, taskId: session.taskId, session: session, waiting: waiting)
+            else { continue }
+            out.append(one)
+        }
+        for (taskId, asks) in Dictionary(grouping: held, by: \.taskId) where !claimed.contains(taskId) && !needsYouTasks.contains(taskId) {
+            let session = sessions.first { $0.taskId == taskId }
+            if let one = worker(id: "task:\(taskId)", taskId: taskId, session: session, waiting: asks.max { $0.createdAt < $1.createdAt }) {
+                out.append(one)
+            }
+        }
+        return out.sorted { l, r in l.latestAt != r.latestAt ? l.latestAt > r.latestAt : l.id < r.id }
     }
 
     private static func card(
