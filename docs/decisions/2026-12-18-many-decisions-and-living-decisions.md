@@ -37,6 +37,8 @@ An article by the Claude Code team describes a page with every open decision on 
 - "also showing included artifacts supporting context for the decison though": each row, the open row and the answered decision now show their artifacts. Done in the prototypes and in C4 and C8.
 - Review of the guide text (case c_fb57800b-f934-40b6-b33e-9c520abb1750): "Approve and merge". The need names the decision first, then background, the change, and what to judge.
 - Review of the decision list (case c_9389e375-aa0f-494d-b53b-7a3eaf906d57): approved. "The agent opens the pull request, merges it, and releases from this Mac together with the review brief rule."
+- Review of "Stands or Replaced" (case c_5c00caa9-703b-4859-a1b4-b8009a97ff8f): approved. "The agent opens the pull request, merges it, and releases it from this Mac."
+- "Should all worktrees of one repo count as one project?" (same case): "Yes, as the next change". "Ship this now. Then the agent designs one project per repo and sends you that design before it builds." Until then, a mark does not cross from one worktree to another.
 
 ## Open questions
 - Older decisions stay unlinked. This record assumes no automatic matching.
