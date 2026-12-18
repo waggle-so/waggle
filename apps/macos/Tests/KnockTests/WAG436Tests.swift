@@ -57,10 +57,12 @@ struct WAG436Tests {
     }
 
     @Test func theWordsOfTheMark() {
+        let uk = Locale(identifier: "en_GB"), us = Locale(identifier: "en_US")
         let stands = Standing(state: .stands, decidedAt: "2026-12-11T09:00:00Z")
-        #expect(StandingCopy.status(stands, calendar: utc) == "Stands since 11 Dec")
+        #expect(StandingCopy.status(stands, calendar: utc, locale: uk) == "Stands since 11 Dec")
+        #expect(StandingCopy.status(stands, calendar: utc, locale: us) == "Stands since Dec 11")
         let replaced = Standing(state: .replaced, decidedAt: "2026-11-08T09:00:00Z", replacedBy: ref("c3", "Three?", "2026-12-11T09:00:00Z"))
-        #expect(StandingCopy.status(replaced, calendar: utc) == "Replaced on 11 Dec")
+        #expect(StandingCopy.status(replaced, calendar: utc, locale: uk) == "Replaced on 11 Dec")
         #expect(StandingCopy.mark(.stands) == "Stands" && StandingCopy.mark(.replaced) == "Replaced")
         #expect(StandingCopy.replacedLine("Old?") == "This replaced Old?")
         #expect(StandingCopy.earlierCount(1) == "1 earlier decision" && StandingCopy.earlierCount(3) == "3 earlier decisions")

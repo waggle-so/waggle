@@ -4,22 +4,23 @@ import SwiftUI
 /// decides the state; this only says it.
 enum StandingCopy {
     /// "11 Dec".
-    static func day(_ iso: String?, calendar: Calendar = .current) -> String? {
+    static func day(_ iso: String?, calendar: Calendar = .current, locale: Locale = .current) -> String? {
         guard let iso, let date = KnockDateFormat.date(from: iso) else { return nil }
         let f = DateFormatter()
         f.calendar = calendar
+        f.locale = locale
         f.timeZone = calendar.timeZone
         f.setLocalizedDateFormatFromTemplate("d MMM")
         return f.string(from: date)
     }
 
     /// The status line of the card: "Stands since 11 Dec", "Replaced on 11 Dec".
-    static func status(_ standing: Standing, calendar: Calendar = .current) -> String {
+    static func status(_ standing: Standing, calendar: Calendar = .current, locale: Locale = .current) -> String {
         switch standing.state {
         case .stands:
-            return day(standing.decidedAt, calendar: calendar).map { "Stands since \($0)" } ?? "Stands"
+            return day(standing.decidedAt, calendar: calendar, locale: locale).map { "Stands since \($0)" } ?? "Stands"
         case .replaced:
-            return day(standing.replacedBy?.decidedAt, calendar: calendar).map { "Replaced on \($0)" } ?? "Replaced"
+            return day(standing.replacedBy?.decidedAt, calendar: calendar, locale: locale).map { "Replaced on \($0)" } ?? "Replaced"
         }
     }
 
