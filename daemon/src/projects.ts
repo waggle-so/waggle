@@ -21,6 +21,26 @@ export interface DecisionRecord {
   why: string;
   option_count: number;
   artifact_kind: string | null;
+  // WAG-436: does the decision stand? Worked out in one place (ProjectLog.standing).
+  standing: "stands" | "replaced";
+  // Replaced only: the current decision at the end of the chain.
+  replaced_by: DecisionRef | null;
+  // The decisions before this one in its chain, newest first. The first is the one it replaced.
+  earlier: DecisionRef[];
+}
+
+export interface DecisionRef {
+  case_id: string;
+  title: string;
+  decided_at: string;
+}
+
+export interface Standing {
+  state: "stands" | "replaced";
+  decided_at: string;
+  replaced_by: DecisionRef | null;
+  replaced: DecisionRef | null;
+  history: DecisionRef[];
 }
 
 export interface ProjectStats {
@@ -131,11 +151,109 @@ const CHAT_DECISIONS_FROM = `
 export class ProjectLog {
   constructor(private readonly db: Database) {}
 
-  decisions(project: string, limit = 50, offset = 0): { items: DecisionRecord[]; total: number } {
-    const total =
+  // WAG-436: when a case was decided, or null for a case with no decision. The same rules as the project
+  // log: the newest decision reply that did not fail and was not superseded, or the words of a chat decision.
+  // A dismissed or withdrawn case, and an overtaken one, has none.
+  decidedAt(caseId: string): string | null {
+    const c = this.db
+      .query(`SELECT closed_reason, chat_closed_at, withdrawn_at, dismissed_at FROM cases WHERE id = ?`)
+      .get(caseId) as
+      | { closed_reason: string | null; chat_closed_at: string | null; withdrawn_at: string | null; dismissed_at: string | null }
+      | null;
+    if (c === null || c.withdrawn_at !== null || c.dismissed_at !== null) return null;
+    if (c.closed_reason === "decided_in_chat") return c.chat_closed_at ?? null;
+    const r = this.db
+      .query(
+        `SELECT created_at FROM replies
+         WHERE case_id = ? AND intent = 'decision' AND state NOT IN ('failed', 'superseded')
+           AND (choice IS NOT NULL OR choices_json IS NOT NULL)
+         ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      )
+      .get(caseId) as { created_at: string } | null;
+    return r?.created_at ?? null;
+  }
+
+  hasDecision(caseId: string): boolean {
+    return this.decidedAt(caseId) !== null;
+  }
+
+  private ref(caseId: string): DecisionRef | null {
+    const at = this.decidedAt(caseId);
+    if (at === null) return null;
+    const row = this.db.query(`SELECT title FROM cases WHERE id = ?`).get(caseId) as { title: string } | null;
+    return row ? { case_id: caseId, title: row.title, decided_at: at } : null;
+  }
+
+  // The decisions before this one, newest first: each is the case the one after it revisits. The walk
+  // stops at a case with no decision now (it was reopened, dismissed or never answered).
+  private earlierThan(caseId: string): DecisionRef[] {
+    const out: DecisionRef[] = [];
+    const seen = new Set([caseId]);
+    let cur = caseId;
+    for (;;) {
+      const row = this.db.query(`SELECT revisits_case_id AS r FROM cases WHERE id = ?`).get(cur) as { r: string | null } | null;
+      const prev = row?.r ?? null;
+      if (prev === null || seen.has(prev)) break;
+      const ref = this.ref(prev);
+      if (ref === null) break;
+      out.push(ref);
+      seen.add(prev);
+      cur = prev;
+    }
+    return out;
+  }
+
+  // The decisions after this one, oldest first. A decision is replaced by the newest decided ask that
+  // revisits it. An ask with no decision yet (open, dismissed, withdrawn, decided in chat with no pick,
+  // overtaken) changes nothing.
+  private laterThan(caseId: string): DecisionRef[] {
+    const out: DecisionRef[] = [];
+    const seen = new Set([caseId]);
+    let cur = caseId;
+    for (;;) {
+      const ids = this.db.query(`SELECT id FROM cases WHERE revisits_case_id = ?`).all(cur) as { id: string }[];
+      let best: DecisionRef | null = null;
+      for (const { id } of ids) {
+        if (seen.has(id)) continue;
+        const ref = this.ref(id);
+        if (ref !== null && (best === null || ref.decided_at > best.decided_at)) best = ref;
+      }
+      if (best === null) break;
+      out.push(best);
+      seen.add(best.case_id);
+      cur = best.case_id;
+    }
+    return out;
+  }
+
+  // The state of a decision: Stands, or Replaced by the current one. Null for a case with no decision.
+  standing(caseId: string): Standing | null {
+    const decidedAt = this.decidedAt(caseId);
+    if (decidedAt === null) return null;
+    const earlier = this.earlierThan(caseId);
+    const later = this.laterThan(caseId);
+    const self = this.ref(caseId)!;
+    const chain = [...earlier.slice().reverse(), self, ...later];
+    return {
+      state: later.length > 0 ? "replaced" : "stands",
+      decided_at: decidedAt,
+      replaced_by: later.length > 0 ? later[later.length - 1]! : null,
+      replaced: earlier[0] ?? null,
+      history: chain.length >= 2 ? chain : [],
+    };
+  }
+
+  decisions(
+    project: string,
+    limit = 50,
+    offset = 0,
+    opts: { standingOnly?: boolean } = {},
+  ): { items: DecisionRecord[]; total: number } {
+    const standingOnly = opts.standingOnly === true;
+    let total =
       (this.db.query(`SELECT COUNT(*) AS n ${DECISIONS_FROM}`).get(project) as { n: number }).n +
       (this.db.query(`SELECT COUNT(*) AS n ${CHAT_DECISIONS_FROM}`).get(project) as { n: number }).n;
-    const order = this.db
+    let order = this.db
       .query(
         `SELECT case_id, at, kind FROM (
            SELECT c.id AS case_id, r.created_at AS at, r.rowid AS rid, 'reply' AS kind ${DECISIONS_FROM}
@@ -143,8 +261,18 @@ export class ProjectLog {
            SELECT c.id AS case_id, c.chat_closed_at AS at, 0 AS rid, 'chat' AS kind ${CHAT_DECISIONS_FROM}
          ) ORDER BY at DESC, rid DESC LIMIT ?2 OFFSET ?3`,
       )
-      .all(project, limit, offset) as { case_id: string; at: string; kind: "reply" | "chat" }[];
+      .all(project, standingOnly ? -1 : limit, standingOnly ? 0 : offset) as { case_id: string; at: string; kind: "reply" | "chat" }[];
+    // The agent guide lists the decisions that stand and nothing else (WAG-436).
+    if (standingOnly) {
+      order = order.filter((o) => this.standing(o.case_id)?.state !== "replaced");
+      total = order.length;
+      order = order.slice(offset, offset + limit);
+    }
     const items: DecisionRecord[] = [];
+    const withStanding = (r: Omit<DecisionRecord, "standing" | "replaced_by" | "earlier">): DecisionRecord => {
+      const s = this.standing(r.case_id);
+      return { ...r, standing: s?.state ?? "stands", replaced_by: s?.replaced_by ?? null, earlier: this.earlierThan(r.case_id) };
+    };
     for (const o of order) {
       if (o.kind === "chat") {
         const c = this.db
@@ -154,15 +282,17 @@ export class ProjectLog {
              FROM cases c WHERE c.id = ?`,
           )
           .get(o.case_id) as { title: string; options_json: string; chat_said: string; chat_next: string | null; artifact_kind: string | null };
-        items.push({
-          case_id: o.case_id,
-          question: c.title,
-          decided_at: o.at,
-          pick: c.chat_said,
-          why: c.chat_next ?? "",
-          option_count: (JSON.parse(c.options_json) as unknown[]).length,
-          artifact_kind: c.artifact_kind,
-        });
+        items.push(
+          withStanding({
+            case_id: o.case_id,
+            question: c.title,
+            decided_at: o.at,
+            pick: c.chat_said,
+            why: c.chat_next ?? "",
+            option_count: (JSON.parse(c.options_json) as unknown[]).length,
+            artifact_kind: c.artifact_kind,
+          }),
+        );
         continue;
       }
       const row = this.db
@@ -192,15 +322,17 @@ export class ProjectLog {
         return opt ? (opt.title ?? opt.label) : id;
       });
       const note = row.message?.trim() ?? "";
-      items.push({
-        case_id: row.case_id,
-        question: row.title,
-        decided_at: row.decided_at,
-        pick: names.join(", "),
-        why: note !== "" ? note : set.why,
-        option_count: set.options.length,
-        artifact_kind: row.artifact_kind,
-      });
+      items.push(
+        withStanding({
+          case_id: row.case_id,
+          question: row.title,
+          decided_at: row.decided_at,
+          pick: names.join(", "),
+          why: note !== "" ? note : set.why,
+          option_count: set.options.length,
+          artifact_kind: row.artifact_kind,
+        }),
+      );
     }
     return { items, total };
   }

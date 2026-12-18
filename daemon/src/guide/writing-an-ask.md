@@ -217,6 +217,32 @@ right
     waggle_ask({ ..., title: "Speed up the fleet: which fixes should I make?",
                  replaces: "c_01J..." })
 
+## revisits: change a decision that you or an agent made before
+
+Use revisits when the human already decided something and you now think it must change. Set revisits
+to the case_id of that earlier decision. The case can be from another task or session, but it must
+be in the same project. It must have a decision.
+
+The old decision stays standing. It shows Replaced only after the human decides your new ask. If the
+human dismisses the new ask or does not pick, nothing changes. Waggle does not close or edit the old
+case.
+
+How it differs:
+- follows: you need more after an answer. Same task only. Nothing changes in the old case.
+- replaces: you change an ask that is still open. Same task only. Waggle withdraws the old ask.
+- revisits: you ask again about a decision that is done. Same project. The old decision stays until the new one is decided.
+
+Say in the need what the old decision was and why you ask again.
+
+WRONG
+    Ask the same question again with no link. The old decision still shows Stands next to the new one.
+right
+    waggle_ask({ ..., title: "Should Sharing stay off by default?",
+                 revisits: "c_01J..." })
+
+Waggle refuses an unknown case_id, a case of another project and a case with no decision. It makes
+no case. Fix the case_id and send again.
+
 ## sources: show where a claim comes from
 
 Cite what you read. Send `sources` (up to 24) with the ask or the update. Put `[[s:id]]` after the

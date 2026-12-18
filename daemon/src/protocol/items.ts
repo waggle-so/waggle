@@ -39,6 +39,7 @@ export interface NormalizedAsk {
   legacy?: { recommendation?: string | string[]; recommendation_why?: string };
   follows?: string;
   replaces?: string;
+  revisits?: string;
   topic?: string;
   session_title?: string;
 }
@@ -234,6 +235,7 @@ export function normalizeAsk(input: KnockAskInput): NormalizedAsk {
     legacy: legacy !== undefined ? compact(legacy) : undefined,
     follows: input.follows,
     replaces: input.replaces,
+    revisits: input.revisits,
     topic: input.topic,
     session_title: input.session_title,
   });

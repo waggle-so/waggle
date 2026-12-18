@@ -16,10 +16,12 @@ export const PROJECT_TOPIC_PLACEHOLDER =
 
 export function projectGuide(d: ProjectGuideData): string {
   const out: string[] = [`## ${d.project}: recent decisions`, ""];
-  out.push("Read this one time in each session, before you build UI. Do not ask these questions again. Follow the pick.", "");
+  out.push("Read this one time in each session, before you build UI. These decisions stand. A decision that a later decision replaced is not in this list. Do not ask these questions again. Follow the pick.", "");
   if (d.decisions.length === 0) out.push("There are no decisions yet.");
   for (const x of d.decisions) {
     out.push(`- ${x.question} ${x.pick} (${x.decided_at.slice(0, 10)}).`, `  Why: ${x.why.replace(/\s+/g, " ")}`);
+    const before = x.earlier?.[0];
+    if (before) out.push(`  This replaced: ${before.title} (${before.decided_at.slice(0, 10)}).`);
   }
   out.push(
     "",

@@ -1679,6 +1679,20 @@ CREATE INDEX idx_cases_auto_at ON cases(auto_at) WHERE auto_at IS NOT NULL;
       }
     },
   },
+  {
+    version: 64,
+    // A decision says if it still stands (WAG-436). cases.revisits_case_id = the earlier decision of the same
+    // project that this ask may change. The state of a decision is never stored: the daemon works it out on read.
+    // Additive: old rows keep NULL.
+    sql: "",
+    up: (db) => {
+      const cols = db.query(`PRAGMA table_info(cases)`).all() as { name: string }[];
+      if (!cols.some((c) => c.name === "revisits_case_id")) {
+        db.exec(`ALTER TABLE cases ADD COLUMN revisits_case_id TEXT REFERENCES cases(id)`);
+      }
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_cases_revisits ON cases(revisits_case_id) WHERE revisits_case_id IS NOT NULL`);
+    },
+  },
 ];
 
 export function migrate(db: Database): void {

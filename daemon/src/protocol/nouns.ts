@@ -744,6 +744,9 @@ export const Case = z.object({
   // (exists, same task). Creating a case with `replaces` withdraws the named
   // case in the same write (see `withdrawn_at`).
   replaces_case_id: z.string().nullable(),
+  // The earlier decision this ask may change (WAG-436: waggle_ask's `revisits`), or null. Set only at
+  // creation, and only for a case of the same project with a decision. Additive: old apps ignore it.
+  revisits_case_id: z.string().nullable().optional(),
   // Set when this case was withdrawn because a later waggle_ask replaced it
   // (HAIL-44): the case left needs_you/waiting_on_agent for resolved, the
   // same way case.dismiss's `dismissed_at` does, but for a different reason -
@@ -980,8 +983,32 @@ export const ReplySummary = Reply.extend({ captures: z.array(CaptureSummary) });
 export type ReplySummary = z.infer<typeof ReplySummary>;
 
 // Full case view: the case, its task, messages, revisions, comments and replies.
+// Does a decision still stand? (WAG-436) The daemon works this out in one place (projects.ts) for the
+// decision page and the project log. `current` is the decision at the end of the chain.
+export const DecisionRef = z.object({
+  case_id: z.string(),
+  title: z.string(),
+  decided_at: z.string(),
+});
+export type DecisionRef = z.infer<typeof DecisionRef>;
+
+export const Standing = z.object({
+  state: z.enum(["stands", "replaced"]),
+  // When this decision was made.
+  decided_at: z.string(),
+  // Replaced only: the current decision, and when it was decided (that is when this one was replaced).
+  replaced_by: DecisionRef.nullable(),
+  // The decision this one replaced (its direct earlier decision), or null.
+  replaced: DecisionRef.nullable(),
+  // The whole chain, oldest first, only when it holds 2 or more decisions. The last one is the current one.
+  history: z.array(DecisionRef),
+});
+export type Standing = z.infer<typeof Standing>;
+
 export const CaseDetail = z.object({
   case: Case,
+  // Absent for a case with no decision. Additive: old apps ignore it.
+  standing: Standing.optional(),
   task: Task,
   messages: z.array(Message),
   revisions: z.array(Revision),

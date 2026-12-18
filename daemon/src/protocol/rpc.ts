@@ -22,6 +22,7 @@ import {
   Case,
   Capture,
   Comment,
+  DecisionRef,
   ItemAnswers,
   PointAnswers,
   ReplyAttachmentInput,
@@ -1113,6 +1114,11 @@ export const ProjectDecision = z.object({
   why: z.string(),
   option_count: z.number().int().nonnegative(),
   artifact_kind: z.string().nullable(),
+  // WAG-436: does the decision stand? Additive: old apps ignore these.
+  standing: z.enum(["stands", "replaced"]).optional(),
+  replaced_by: DecisionRef.nullable().optional(),
+  // The decisions before this one in its chain, newest first. The first is the one it replaced.
+  earlier: z.array(DecisionRef).optional(),
 });
 export const ProjectTheme = z.object({
   id: z.string(),

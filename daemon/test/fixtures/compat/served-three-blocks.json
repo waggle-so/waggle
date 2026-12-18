@@ -415,6 +415,13 @@
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: a (Compact: one screen, fewer fields)\nThe human chose this option WITH CHANGES. Apply the changes in the message below before you continue. Do not ask for the same approval again.\nMessage: Keep it small."
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -1237,6 +1244,13 @@
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choices: x, z\n- x: Billing\n- z: Sync"
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -1963,6 +1977,13 @@
       "created_at": "<ts>",
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: approve (Approve: ship it as it is)\nThe human chose this option WITH CHANGES. Apply the changes in the message below before you continue. Do not ask for the same approval again.\nMessage: Ship it."
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -2778,6 +2799,13 @@
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: fix (Needs a fix)\nThe human chose this option WITH CHANGES. Apply the changes in the message below before you continue. Do not ask for the same approval again.\nMessage: Fix the title."
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -3253,6 +3281,13 @@
       },
       "latest_reply_answer_text": "Choice: a (People who just installed Waggle)"
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -3556,6 +3591,13 @@
        "answered": 1
       },
       "latest_reply_answer_text": "Choice: a (People who just installed Waggle)"
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -3929,6 +3971,13 @@
        "answered": 2
       },
       "latest_reply_answer_text": "Choice: x (A step by step wizard)"
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -4335,6 +4384,13 @@
        "artifact_kind": "markdown"
       },
       "latest_reply_answer_text": "Choice: x (A step by step wizard)"
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -4818,6 +4874,13 @@
       },
       "latest_reply_answer_text": "Choice: go (Go)"
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -5298,6 +5361,13 @@
        "artifact_kind": "markdown"
       },
       "latest_reply_answer_text": "Choice: go (Go)"
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -7014,6 +7084,13 @@
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: c (Compact with billing)"
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -7450,6 +7527,13 @@
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: request_changes (Request changes: use my comments)\nMessage: Add a section."
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -7668,6 +7752,13 @@
       "created_at": "<ts>",
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: request_changes (Request changes: use my comments)\nMessage: Add a section."
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -8081,6 +8172,13 @@
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: a (Compact)"
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -8279,6 +8377,13 @@
       "created_at": "<ts>",
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: a (Compact)"
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -9476,6 +9581,13 @@
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: b (Card B)"
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -10019,6 +10131,13 @@
       },
       "latest_reply_answer_text": "Choice: a (Compact: one screen, fewer fields)\nNote: Keep it small"
      },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
+     },
      "task": {
       "id": "t_<id>",
       "name": "compat",
@@ -10360,6 +10479,13 @@
        "answered": 1
       },
       "latest_reply_answer_text": "Choice: a (Compact: one screen, fewer fields)\nNote: Keep it small"
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -10736,6 +10862,13 @@
        "answered": 1
       },
       "latest_reply_answer_text": "Choice: a (Compact: one screen, fewer fields)\nNote: Keep it small"
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",
@@ -13364,6 +13497,13 @@
       "created_at": "<ts>",
       "updated_at": "<ts>",
       "latest_reply_answer_text": "Choice: request_changes (Request changes: use my comments)\nMessage: Fix the title."
+     },
+     "standing": {
+      "state": "stands",
+      "decided_at": "<ts>",
+      "replaced_by": null,
+      "replaced": null,
+      "history": []
      },
      "task": {
       "id": "t_<id>",

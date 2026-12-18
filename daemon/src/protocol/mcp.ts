@@ -501,6 +501,11 @@ export const KnockAskInput = z
     // this instead of leaving a stale ask open when you need to change one
     // you already sent.
     replaces: z.string().min(1).optional(),
+    // The case_id of an earlier decision of the same project that this ask may change (WAG-436). The
+    // case may be from another task or session. The daemon refuses an unknown case, a case of another
+    // project and a case with no decision, and creates nothing. The older decision stays standing until
+    // this ask gets a decision. Unlike `follows` and `replaces`, it never closes or changes the old case.
+    revisits: z.string().min(1).optional(),
     session_title: SessionTitleField,
   })
   .superRefine((v, ctx) => {

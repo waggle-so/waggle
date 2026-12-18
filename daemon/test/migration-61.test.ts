@@ -30,7 +30,7 @@ test("migration 61 keeps sessions and cases and takes the omp runtime", () => {
   expect(() => db.exec(`UPDATE cases SET runtime = 'omp' WHERE id = 'c1'`)).toThrow();
   migrate(db);
   migrate(db);
-  expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(63);
+  expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(64);
   const session = db.query(`SELECT * FROM sessions WHERE id = 's1'`).get() as Record<string, unknown>;
   expect(session.runtime).toBe("codex");
   expect(session.state).toBe("ended");
@@ -54,6 +54,7 @@ test("migration 61 keeps sessions and cases and takes the omp runtime", () => {
   expect(indexes.sort()).toEqual([
     "idx_cases_auto_at",
     "idx_cases_client_request",
+    "idx_cases_revisits",
     "idx_cases_status",
     "idx_cases_task",
     "idx_sessions_task",
