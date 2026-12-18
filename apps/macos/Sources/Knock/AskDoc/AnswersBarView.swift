@@ -35,6 +35,17 @@ struct AnswersBarView: View {
             if let text = ProcessInfo.processInfo.environment["KNOCK_EVIDENCE_DRAFT_TEXT"], !text.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if doc.note.isEmpty { doc.note = text } }
             }
+            // Evidence only (WAG-435): `KNOCK_EVIDENCE_OPEN_AFTER=<row>,<delay s>` opens a row after the page loaded, as a click does.
+            if let raw = ProcessInfo.processInfo.environment["KNOCK_EVIDENCE_OPEN_AFTER"] {
+                let parts = raw.split(separator: ",").map(String.init)
+                if let row = parts.first.flatMap(Int.init), row >= 1, row <= doc.questions.count {
+                    let delay = parts.dropFirst().first.flatMap(Double.init) ?? 3
+                    let id = doc.questions[row - 1].id
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        if let question = doc.questions.first(where: { $0.id == id }), !doc.isOpen(question) { doc.toggleOpen(question) }
+                    }
+                }
+            }
             EvidenceWindowSnapshot.scheduleIfRequested(delay: 5)
         }
         .background { if !doc.isLocked { listShortcuts } }
@@ -61,6 +72,7 @@ struct AnswersBarView: View {
             text: $doc.note,
             placeholder: PromptBarLogic.placeholder(.steps),
             quietLabels: PromptBarLogic.answersQuietLabels(doc: doc, comments: comments),
+            borderedLabels: Set(PromptBarLogic.answersQuietLabels(doc: doc, comments: comments)),
             pillLabels: PromptBarLogic.answersPillLabels(doc: doc, comments: comments),
             canSend: canSend,
             keepsArrow: comments > 0,

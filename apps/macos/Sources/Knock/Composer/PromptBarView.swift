@@ -300,6 +300,8 @@ struct PromptBarCore: View {
     @Binding var text: String
     let placeholder: String
     var quietLabels: [String] = []
+    /// Quiet labels drawn as a bordered secondary button (WAG-435: "Take 4 as recommended").
+    var borderedLabels: Set<String> = []
     /// The primary label's forms, longest first; `[nil]` is the plain arrow.
     var pillLabels: [String?] = [nil]
     let canSend: Bool
@@ -413,7 +415,8 @@ struct PromptBarCore: View {
             field
             HStack(spacing: PromptBarLogic.controlGap) {
                 ForEach(plan.quietLabels, id: \.self) { label in
-                    PromptQuietButton(label: label, help: quietHelp(label), action: { onQuiet(label) })
+                    PromptQuietButton(
+                        label: label, help: quietHelp(label), bordered: borderedLabels.contains(label), action: { onQuiet(label) })
                 }
                 if let question { QuestionChip(isOn: question.isOn, action: question.toggle) }
                 sendButton(plan)
@@ -439,7 +442,9 @@ struct PromptBarCore: View {
                 Text(label)
                     .knockTextStyle(PromptBarStyle.tool)
                     .fixedSize()
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { quietLabelWidths[label] = $0 }
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
+                        quietLabelWidths[label] = $0 + (borderedLabels.contains(label) ? PromptQuietButton.borderedExtra : 0)
+                    }
             }
             ForEach(pillLabels.compactMap { $0 }, id: \.self) { label in
                 Text(label)
@@ -533,11 +538,12 @@ struct PromptBarCore: View {
                         .font(.system(size: 12, weight: .bold))
                 }
             }
-            .foregroundColor(Theme.Colors.win)
+            // Off: `ink3` on `side` is 4.8:1 in light and more in dark (WAG-435). White on `line2` was 1.4:1.
+            .foregroundColor(canSend && pausedLine == nil ? Theme.Colors.win : Theme.Colors.ink3)
             .padding(.horizontal, pill == nil ? 0 : PromptBarLogic.sendHorizontalPadding)
             .frame(minWidth: PromptBarLogic.sendHeight)
             .frame(height: PromptBarLogic.sendHeight)
-            .background(canSend && pausedLine == nil ? Theme.Colors.ink : Theme.Colors.line2)
+            .background(canSend && pausedLine == nil ? Theme.Colors.ink : Theme.Colors.side)
             .cornerRadius(Theme.Radius.promptButton)
             .contentShape(Rectangle())
         }
@@ -787,18 +793,29 @@ private struct PromptQuietButton: View {
     let help: String?
     /// A toggle that is on ("Ask for…" while its panel is open): it stays `ink`.
     var isOn = false
+    /// A secondary button with a 1 pt `line2` border, as the design's `.btn` (WAG-435).
+    var bordered = false
     let action: () -> Void
     @State private var hovered = false
+
+    /// The width the border and its padding add to the label: 12 each side plus the 1 pt border.
+    static let borderedExtra: CGFloat = 26
 
     var body: some View {
         Button(action: action) {
             Text(label)
                 .knockTextStyle(PromptBarStyle.tool)
-                .foregroundColor(hovered || isOn ? Theme.Colors.ink : Theme.Colors.ink3)
+                .foregroundColor(bordered ? Theme.Colors.ink : hovered || isOn ? Theme.Colors.ink : Theme.Colors.ink3)
                 // Never cut with "…" (C7): a button that does not fit goes into the "More" menu instead.
                 .lineLimit(1)
                 .fixedSize()
+                .padding(.horizontal, bordered ? 13 : 0)
                 .frame(height: PromptBarLogic.sendHeight)
+                .background(bordered && hovered ? Theme.Colors.list : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.promptButton))
+                .overlay {
+                    if bordered { RoundedRectangle(cornerRadius: Theme.Radius.promptButton).stroke(Theme.Colors.line2, lineWidth: 1) }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).pointerCursor()
