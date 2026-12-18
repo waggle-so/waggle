@@ -1183,6 +1183,8 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
     /// The `case_id` of the earlier ask this one replaces (HAIL-44), or
     /// `nil`. Set only at creation by `knock_ask`'s `replaces`.
     let replacesCaseId: String?
+    /// The earlier decision this ask may change (WAG-436: `waggle_ask`'s `revisits`), or `nil`.
+    let revisitsCaseId: String?
     /// Set when this case was withdrawn because a later `knock_ask`
     /// replaced it (HAIL-44), the same way `dismissedAt` is set by
     /// `case.dismiss` - `nil` for a case that was never replaced. There is
@@ -1290,6 +1292,7 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         case dismissedAt = "dismissed_at"
         case followsCaseId = "follows_case_id"
         case replacesCaseId = "replaces_case_id"
+        case revisitsCaseId = "revisits_case_id"
         case withdrawnAt = "withdrawn_at"
         case doneAt = "done_at"
         case answerUnread = "answer_unread"
@@ -1372,6 +1375,7 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         dismissedAt = try c.decodeIfPresent(String.self, forKey: .dismissedAt)
         followsCaseId = try c.decodeIfPresent(String.self, forKey: .followsCaseId)
         replacesCaseId = try c.decodeIfPresent(String.self, forKey: .replacesCaseId)
+        revisitsCaseId = try c.decodeIfPresent(String.self, forKey: .revisitsCaseId)
         withdrawnAt = try c.decodeIfPresent(String.self, forKey: .withdrawnAt)
         doneAt = try c.decodeIfPresent(String.self, forKey: .doneAt)
         answerUnread = try c.decodeIfPresent(Bool.self, forKey: .answerUnread) ?? false
@@ -1420,7 +1424,7 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         revisionCount: Int? = nil,
         latestRevisionAt: String? = nil,
         runtime: Runtime = .claude, sessionState: SessionState? = nil,
-        dismissedAt: String? = nil, followsCaseId: String? = nil, replacesCaseId: String? = nil,
+        dismissedAt: String? = nil, followsCaseId: String? = nil, replacesCaseId: String? = nil, revisitsCaseId: String? = nil,
         withdrawnAt: String? = nil, doneAt: String? = nil, workingNote: String? = nil, lastCheckAt: String? = nil, sessionCanNudge: Bool? = nil, sessionClientName: String? = nil, sessionEndedAt: String? = nil, taskName: String = "", project: String = "",
         createdAt: String, updatedAt: String, autoDecided: AutoDecided? = nil,
         firstOptions: [Option]? = nil, firstRecommendation: String? = nil, priorOptions: [Option] = [], optionsUpdatedAt: String? = nil,
@@ -1488,6 +1492,7 @@ struct Case: Codable, Equatable, Sendable, Identifiable {
         self.dismissedAt = dismissedAt
         self.followsCaseId = followsCaseId
         self.replacesCaseId = replacesCaseId
+        self.revisitsCaseId = revisitsCaseId
         self.withdrawnAt = withdrawnAt
         self.doneAt = doneAt
         self.workingNote = workingNote
@@ -1684,16 +1689,19 @@ struct CaseDetail: Codable, Equatable, Sendable {
     var planRounds: [PlanRound]? = nil
     /// Every Round that carries items, oldest first (WAG-312); `nil` from a daemon that sends none.
     var rounds: [Round]? = nil
+    /// Does the decision still stand? (WAG-436) `nil` for a case with no decision, and from an older daemon.
+    var standing: Standing? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case `case`, task, messages, revisions, comments, replies, rounds
+        case `case`, task, messages, revisions, comments, replies, rounds, standing
         case planRounds = "plan_rounds"
     }
 
     init(
         case: Case, task: KnockTask, messages: [Message], revisions: [Revision], comments: [Comment],
-        replies: [Reply], planRounds: [PlanRound]? = nil, rounds: [Round]? = nil
+        replies: [Reply], planRounds: [PlanRound]? = nil, rounds: [Round]? = nil, standing: Standing? = nil
     ) {
+        self.standing = standing
         self.rounds = rounds
         self.case = `case`
         self.task = task
@@ -1714,6 +1722,7 @@ struct CaseDetail: Codable, Equatable, Sendable {
         replies = try c.decode([Reply].self, forKey: .replies)
         planRounds = (try? c.decodeIfPresent([PlanRound].self, forKey: .planRounds)) ?? nil
         rounds = (try? c.decodeIfPresent([Round].self, forKey: .rounds)) ?? nil
+        standing = (try? c.decodeIfPresent(Standing.self, forKey: .standing)) ?? nil
     }
 }
 

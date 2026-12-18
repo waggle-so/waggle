@@ -83,10 +83,11 @@ struct ProjectPageView: View {
                         .foregroundColor(Theme.Colors.ink2)
                 }
             }
+            StandingFilter(showsEverything: $page.showsEverything)
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    ForEach(page.decisions) { decision in
-                        DecisionRecordRow(decision: decision, now: now) { onOpenCase(decision.caseId) }
+                    ForEach(ProjectPageLogic.visible(page.decisions, showAll: page.showsEverything)) { decision in
+                        DecisionRecordRow(decision: decision, now: now, showsMark: page.showsEverything, onOpenCase: onOpenCase) { onOpenCase(decision.caseId) }
                     }
                     if page.hasMore {
                         Button {
@@ -134,12 +135,101 @@ struct ProjectPageView: View {
     }
 }
 
+/// The "Stands | Everything" switch of the log (WAG-436).
+private struct StandingFilter: View {
+    @Binding var showsEverything: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment(ProjectPageLogic.standsFilter, selected: !showsEverything) { showsEverything = false }
+            segment(ProjectPageLogic.everythingFilter, selected: showsEverything) { showsEverything = true }
+        }
+        .padding(3)
+        .background(Theme.Colors.side)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .fixedSize()
+    }
+
+    private func segment(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.custom(Theme.FontFamily.sans, size: 12.5).weight(.medium))
+                .foregroundColor(selected ? Theme.Colors.ink : Theme.Colors.ink3)
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(selected ? Theme.Colors.win : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .shadow(color: selected ? Color.black.opacity(0.12) : .clear, radius: 1, y: 1)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).pointerCursor()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// "Stands" or "Replaced" on a log row: the same value the decision page shows, from the same daemon code.
+private struct StandingPill: View {
+    let state: StandingState
+
+    var body: some View {
+        Text(StandingCopy.mark(state))
+            .font(.custom(Theme.FontFamily.sans, size: 12).weight(.medium))
+            .foregroundColor(state == .stands ? Theme.Colors.okText : Theme.Colors.ink2)
+            .padding(.horizontal, 9).padding(.vertical, 2)
+            .background(state == .stands ? Theme.Colors.okSoft : Theme.Colors.side)
+            .clipShape(Capsule())
+            .fixedSize()
+    }
+}
+
 private struct DecisionRecordRow: View {
     let decision: ProjectDecision
     let now: Date
+    var showsMark = false
+    var onOpenCase: (String) -> Void = { _ in }
     let onOpen: () -> Void
+    @State private var earlierOpen = false
 
     var body: some View {
+        VStack(spacing: 0) {
+            row
+            if !showsMark, !decision.earlier.isEmpty { earlierBlock }
+        }
+        .background(Theme.Colors.win)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.Colors.line, lineWidth: 1))
+    }
+
+    private var earlierBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { earlierOpen.toggle() } label: {
+                Text(ProjectPageLogic.earlierToggle(count: decision.earlier.count, open: earlierOpen))
+                    .font(.custom(Theme.FontFamily.sans, size: 12.5).weight(.medium))
+                    .foregroundColor(Theme.Colors.ink3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).pointerCursor()
+            .accessibilityValue(earlierOpen ? "Shown" : "Hidden")
+            if earlierOpen {
+                ForEach(decision.earlier) { ref in
+                    Button { onOpenCase(ref.caseId) } label: {
+                        Text("\(ref.title) · \(StandingCopy.day(ref.decidedAt) ?? "")")
+                            .font(.custom(Theme.FontFamily.sans, size: 13))
+                            .foregroundColor(Theme.Colors.ink3)
+                            .strikethrough(true, color: Theme.Colors.ink3)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).pointerCursor()
+                }
+            }
+        }
+        .padding(EdgeInsets(top: 8, leading: 14 + 86 + 14, bottom: 10, trailing: 14))
+        .overlay(alignment: .top) { Rectangle().fill(Theme.Colors.line).frame(height: 1) }
+    }
+
+    private var row: some View {
         Button(action: onOpen) {
             HStack(alignment: .top, spacing: 14) {
                 Text(KnockDateFormat.date(from: decision.decidedAt).map { ProjectPageLogic.dateLabel($0, now: now) } ?? "")
@@ -157,7 +247,8 @@ private struct DecisionRecordRow: View {
                             .foregroundColor(Theme.Colors.ok)
                         Text(AgentMarkdown.plainText(decision.pick))
                             .font(.custom(Theme.FontFamily.sans, size: 13).weight(.medium))
-                            .foregroundColor(Theme.Colors.ink)
+                            .foregroundColor(decision.standing == .replaced ? Theme.Colors.ink3 : Theme.Colors.ink)
+                            .strikethrough(decision.standing == .replaced, color: Theme.Colors.ink3)
                             .multilineTextAlignment(.leading)
                     }
                     if !decision.why.isEmpty {
@@ -170,14 +261,14 @@ private struct DecisionRecordRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(ProjectPageLogic.tag(optionCount: decision.optionCount, artifactKind: decision.artifactKind))
-                    .font(.custom(Theme.FontFamily.sans, size: 11.5))
-                    .foregroundColor(Theme.AskDoc.Colors.quiet)
+                VStack(alignment: .trailing, spacing: 6) {
+                    if showsMark { StandingPill(state: decision.standing) }
+                    Text(ProjectPageLogic.tag(optionCount: decision.optionCount, artifactKind: decision.artifactKind))
+                        .font(.custom(Theme.FontFamily.sans, size: 11.5))
+                        .foregroundColor(Theme.AskDoc.Colors.quiet)
+                }
             }
             .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
-            .background(Theme.Colors.win)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.Colors.line, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).pointerCursor()

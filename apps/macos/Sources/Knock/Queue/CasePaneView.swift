@@ -910,6 +910,12 @@ struct CasePaneDetailView: View {
                         onOpenProject: { model.openProjectPage(detail.task.project) })
                         .padding(.bottom, Theme.AskDoc.Chrome.eyebrowGap)
                 }
+                // WAG-436: an answered decision says if it still stands, and links to what replaced it.
+                if let standing = detail.standing {
+                    StandingCard(standing: standing, caseId: detail.case.id) { id in
+                        Task { await model.open(caseId: id, source: .queue) }
+                    }
+                }
                 // The mockup's order: the latest agent message (`.latest`), the follow-up line (`.fu`), the status,
                 // the plan track (`.track`); each keeps its own gap under it.
                 if !isClosed {
