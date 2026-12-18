@@ -40,6 +40,7 @@ import { reachModeNote } from "../guide/asks";
 import { AskReach } from "../protocol/rpc";
 import type { SessionChanges } from "../protocol";
 import { gitBranch, gitRoot, pidAlive } from "../sessions";
+import { foldersGone, gitRepo, type RepoLocation } from "../sessions/repo";
 import { gitFootprint } from "../sessions/footprint";
 import { DaemonClient, DaemonConnectionError, DaemonRpcError, DaemonTimeoutError } from "./client";
 import { commentNudgeText, nudgeIntervalMs, nudgeText, postNudge, probeFor, resolveNudgeSupport, type NudgeSupport } from "./nudge";
@@ -84,6 +85,12 @@ interface ShimState {
   cwd: string;
   branch: string | null;
   gitRoot: string | null;
+  // WAG-437: the repo of cwd, from one `git worktree list` with a time limit, started with the process. The
+  // first hello waits for it; a slow git gives null and the folder name stays the project (C4, C10).
+  repoLookup: Promise<RepoLocation | null>;
+  repo: RepoLocation | null | undefined;
+  // The folders the daemon asked about were checked already in this process.
+  foldersChecked: boolean;
   parentPid: number;
   // HAIL-76: whether this session can be nudged, and the inbox socket and token
   // (the token stays in this process).
@@ -181,6 +188,9 @@ export function runMcp(): Promise<number> {
     cwd,
     branch,
     gitRoot: gitRootPath,
+    repoLookup: gitRootPath === null ? Promise.resolve(null) : gitRepo(cwd, gitRootPath),
+    repo: undefined,
+    foldersChecked: false,
     parentPid,
     nudge: resolveNudgeSupport(parentPid, process.env, probeFor(process.env)),
     lastNudgeAt: new Map(),
@@ -926,6 +936,28 @@ async function doPrepare(state: ShimState, onDemand: boolean): Promise<void> {
 async function sendHello(state: ShimState): Promise<unknown> {
   // HAIL-222: the first hello reads the footprint here; later hellos reuse the last read.
   if (state.changes === undefined) await refreshFootprint(state);
+  if (state.repo === undefined) state.repo = await state.repoLookup;
+  const result = await helloCall(state);
+  void checkFolders(state, result);
+  return result;
+}
+
+// WAG-437: the daemon names past work folders it cannot judge alone. The shim looks if they are gone, once, and
+// answers. A failure here changes nothing: the asks stay under their old folder name.
+async function checkFolders(state: ShimState, result: unknown): Promise<void> {
+  const folders = (result as { check_folders?: unknown } | null)?.check_folders;
+  if (state.foldersChecked || !state.repo || !Array.isArray(folders) || folders.length === 0) return;
+  state.foldersChecked = true;
+  try {
+    const gone = foldersGone(folders.filter((f): f is string => typeof f === "string"));
+    if (gone.length === 0) return;
+    await state.client.call("session.folders", { repo_root: state.repo.root, gone }, 5000);
+  } catch {
+    // Best effort.
+  }
+}
+
+async function helloCall(state: ShimState): Promise<unknown> {
   return state.client.call(
     "session.hello",
     {
@@ -935,6 +967,8 @@ async function sendHello(state: ShimState): Promise<unknown> {
       // Optional (KNOCK-21): an old shim omits it and the daemon falls back to
       // the basename of cwd as a string (HAIL-26).
       git_root: state.gitRoot,
+      // WAG-437: omitted when git gave no repo, so an older daemon and a no-git folder read the same.
+      ...(state.repo ? { repo: state.repo } : {}),
       parent_pid: state.parentPid,
       runtime: state.runtime,
       // Optional (KNOCK-21): an old shim omits it and is still served.

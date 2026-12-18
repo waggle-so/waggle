@@ -197,7 +197,7 @@ describe("migration 64", () => {
     migrate(db);
     const row = db.query("SELECT title, revisits_case_id FROM cases WHERE id = 'c1'").get() as { title: string; revisits_case_id: string | null };
     expect(row).toEqual({ title: "Old title", revisits_case_id: null });
-    expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(64);
+    expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(65);
     expect(() => MIGRATIONS.find((x) => x.version === 64)!.up!(db)).not.toThrow();
   });
 });

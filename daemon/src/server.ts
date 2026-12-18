@@ -98,6 +98,8 @@ import {
   ServiceRestartParams,
   ServiceStatusParams,
   SessionHelloParams,
+  SessionFoldersParams,
+  type RepoInfo,
   SessionNudgeParams,
   SessionNudgeResult,
   SessionSendPromptParams,
@@ -111,6 +113,7 @@ import {
   CodedError,
   ERROR_CODE_DATA_KEY,
 } from "./protocol";
+import { adoptRepo, applyGone, clean as cleanPath } from "./repo-projects";
 import { linearKey, pidAlive, projectName, taskName } from "./sessions";
 import { clamp, plain, sessionContext } from "./sessions/context";
 import { ModRegistry } from "./sessions/live";
@@ -1428,13 +1431,30 @@ export function startRpcServer(opts: {
     return modStatus(taskId, taskId ? store.listTaskCases(taskId) : [], store.listCases("needs_you"));
   };
 
+  // WAG-437: the repos this daemon already moved the past asks of, by their worktree list. A keepalive hello
+  // with the same list does no work.
+  const adoptedRepos = new Map<string, string>();
+  const adoptRepoOnce = (repo: RepoInfo): string[] | undefined => {
+    const root = cleanPath(repo.root);
+    const signature = [...repo.worktrees].sort().join("\n");
+    if (adoptedRepos.get(root) === signature) return undefined;
+    try {
+      const result = adoptRepo(store.db, root, repo.worktrees);
+      adoptedRepos.set(root, signature);
+      return result.check;
+    } catch (err) {
+      console.error(`waggle: repo projects: ${err instanceof Error ? err.message : String(err)}`);
+      return undefined;
+    }
+  };
+
   const sessionHandlers = new Map<string, Handler>([
     [
       "session.hello",
       {
         params: SessionHelloParams,
         handle: (p, ctx) => {
-          const { session_id, cwd, branch, git_root, parent_pid, runtime, client_version, can_nudge, client_name, changes } =
+          const { session_id, cwd, branch, git_root, repo, parent_pid, runtime, client_version, can_nudge, client_name, changes } =
             p as SessionHelloParams;
           // A client newer than this daemon would send shapes this daemon
           // cannot serve, so refuse with a clear message instead of a bare
@@ -1453,6 +1473,8 @@ export function startRpcServer(opts: {
           sessionConns.set(session_id, ctx.socket);
           // HAIL-222: the shim reads the project folder, never the daemon. Keep its latest footprint.
           if (changes !== undefined) sessionChanges.set(session_id, changes);
+          // WAG-437: a hello that names a repo moves that repo's past asks. A failure here never breaks the hello.
+          const check = repo ? adoptRepoOnce(repo) : undefined;
           const existing = store.findSession(session_id);
           // A hello that brings a session back (or starts it) is the start of work, not a keepalive.
           if (!existing || existing.state !== "live") sessionActivity.set(session_id, Date.now());
@@ -1476,11 +1498,13 @@ export function startRpcServer(opts: {
             store.touchSessionLastSeen(session_id);
             const taskId = store.sessionTaskId(session_id);
             if (!taskId) throw new RpcError(-32000, "session has no task");
-            return { session_id, task_id: taskId };
+            return { session_id, task_id: taskId, ...(check?.length ? { check_folders: check } : {}) };
           }
           const task = store.createTask({
             name: taskName(branch ?? null, cwd),
-            project: projectName(git_root ?? null, cwd),
+            // WAG-437: a repo is one project, named by the location of its main checkout.
+            project: repo ? cleanPath(repo.root) : projectName(git_root ?? null, cwd),
+            folder_project: repo ? projectName(git_root ?? null, cwd) : null,
             linear_key: linearKey(branch ?? null),
           });
           store.createSession(task.id, {
@@ -1494,7 +1518,18 @@ export function startRpcServer(opts: {
             // Only an explicit null means no git root; an older shim omits git_root (HAIL-163).
             no_git: git_root === null,
           });
-          return { session_id, task_id: task.id };
+          return { session_id, task_id: task.id, ...(check?.length ? { check_folders: check } : {}) };
+        },
+      },
+    ],
+    [
+      "session.folders",
+      {
+        params: SessionFoldersParams,
+        handle: (p, ctx) => {
+          requireSession(store, ctx.conn);
+          const { repo_root, gone } = p as SessionFoldersParams;
+          return { moved: applyGone(store.db, repo_root, gone) };
         },
       },
     ],

@@ -30,7 +30,7 @@ test("migration 61 keeps sessions and cases and takes the omp runtime", () => {
   expect(() => db.exec(`UPDATE cases SET runtime = 'omp' WHERE id = 'c1'`)).toThrow();
   migrate(db);
   migrate(db);
-  expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(64);
+  expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(65);
   const session = db.query(`SELECT * FROM sessions WHERE id = 's1'`).get() as Record<string, unknown>;
   expect(session.runtime).toBe("codex");
   expect(session.state).toBe("ended");

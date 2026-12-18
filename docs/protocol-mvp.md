@@ -60,7 +60,7 @@ Waggle.app (SwiftUI) ───────────────────�
 | Noun | Meaning |
 |---|---|
 | task | One agent run. In the MVP, one Claude Code session. Named from a Linear key in the branch (`ome-412-x` → `OME-412`), else the branch, else the cwd folder. |
-| project | The git root folder name from the hello's `git_root`, else the cwd folder name as a string. A tag only. |
+| project | The `tasks.project` text. For a repo it is the full location of the main checkout, from the hello's `repo.root` (WAG-437, "One project per repo"). Else the git root folder name from `git_root`, else the cwd folder name, or the topic. The display name is its last folder. |
 | case (UI: "ask") | One blocking `question` or `review` from a task. |
 | revision | One immutable copy of a case's artifact. Starts at 1. A new revision never moves old comments. |
 | capture | A frozen image of one revision, taken in Comment mode. Comments anchor to a capture. |
@@ -2757,9 +2757,50 @@ Test overrides: `KNOCK_TELEGRAM_BASE_URL`, `KNOCK_SLACK_BASE_URL`, `KNOCK_SLACK_
 defines `KNOCK_DEV_BUILD=true`). `bun run build:release`, used by `scripts/release.sh` and `scripts/build-local.sh`,
 leaves it out: that daemon ignores all five. Unit tests pass fakes to the connector constructors and never use these variables.
 
+## One project per repo (WAG-437)
+
+Decision: `docs/decisions/2026-12-18-one-project-per-repo.md` (C1 to C11).
+
+A project is the `tasks.project` text. For a repo it is the full location of the main checkout. All worktrees of
+the repo, and its main checkout, give the same text (C1). Two repos with one folder name give two texts (C2). The
+display name is the last folder of the text. The app and the connectors work it out. Nothing merges projects by
+display name for a repo. A submodule is its own repo (C3). Work outside git, and a topic, keep the folder name or
+the topic as the text.
+
+- `session.hello.repo` (optional, additive): `{ root, worktrees }`. `root` is the main checkout, absolute. For a
+  bare repo it is the bare folder, or its parent when the bare folder is named `.bare` or `.git`. `worktrees` holds
+  the paths of all worktrees, the main checkout too (at most 500). The shim runs one `git worktree list --porcelain`
+  per start, in the background, with a limit of 1.5 s. It sends no `repo` when git fails, is slow, or cwd is not
+  in a repo. A submodule lists its git folder, so the shim uses its own `--show-toplevel`. An older shim sends no
+  `repo`: the folder name is the project, as before (C10). `git_root` is still sent.
+- The daemon never runs git and never reads a project folder (C4). It stores what the shim sent in
+  `repo_worktrees (path, repo_root, seen_at)`.
+- A hello that names a repo, new session or known one, moves the past asks of that repo in one transaction
+  (`adoptRepo`, `daemon/src/repo-projects.ts`). The move sets `tasks.project` to the repo root and keeps the old text in
+  `tasks.folder_project` (C7). The `tasks.folder_project` of a new task from a hello with a repo is its folder
+  name. A hello with the same worktree list, in the same daemon run, does no work. After a move nothing is left to
+  move, so a second hello changes nothing.
+- The C5 rule. A task moves when the nearest folder above its session cwd, with the task's old project name, is
+  (1) a worktree in the list of this repo, or (2) a folder that is gone, in a shared folder where all known
+  worktrees belong to this one repo, at least one is beside it, and no main checkout of any repo is inside the
+  shared folder, directly or deeper. Tasks of topics (`owner_session_id` set) and of sessions with `no_git` do not
+  move. A prefix match is never used: `/a/repo-2` is not in `/a/repo`.
+- The daemon cannot know that a folder is gone (AC5). `session.hello` returns `check_folders`: the folders that
+  pass every test of rule (2) except "is it gone" (at most 200). The shim checks each with one `stat` and answers
+  once per process with `session.folders { repo_root, gone[] }`, result `{ moved }`. The daemon runs the same
+  rule again with that fact. No answer means no move. A shim never sends a folder name to anyone else (C11).
+- Themes and the "Also write to docs/decisions/" switch of the old names are copied to the repo, once, when the repo
+  has none (the first old name that has some). The old name keeps its own.
+- `sessions.list`, `cases.list` and `case.get` carry the project text as before: a path for a repo. `project.get`,
+  `project.decisions`, `project.set_repo_records`, `questions.list` and `revisits` take and compare that text.
+- The Mac app: the Working list has one row for each working session (C9), from a live session that is busy or holds
+  an answer, or from a task with an ask the agent holds and no live session. Row title: the session title, else
+  the project name. Meta line: `<project> · <doing now> · <time>`. "Working on your answer: ..." goes to the session
+  that asked. A session that needs you is in Needs you, not Working. The section count equals the number of rows.
+
 ## Project page (WAG-260)
 
-A project is the `tasks.project` tag. Migration 35 adds `project_themes` and `project_prefs`.
+A project is the `tasks.project` text (a repo location since WAG-437). Migration 35 adds `project_themes` and `project_prefs`.
 
 - `project.get { project }`: `decisions`, `comments`, `last_decision_at`, `repo_records`, `themes`.
 - `project.decisions { project, limit = 50, offset = 0 }`: `{ items, total }`, newest first. Each item also has `standing` (`stands` or `replaced`), `replaced_by` (the current decision, or `null`) and `earlier` (the decisions before it in its chain, newest first), from the same daemon code as `case.get` ("Decisions that stand"). A decision is counted when the newest non-failed, non-superseded decision reply of its case has a pick in any shape: `choice`, `choices`, point `answers` or `item_answers` (one, many or written). A reply with a note and no pick is "keep talking", not a decision. An ask with 2 or more decisions gives one item for each answered item, with `item_id`, `ask_title`, and an `id` that is unique for each decision (`case_id`, or `case_id#item_id`). `total`, `limit`, `offset` and `project.get` stats count decisions in the same way. Dismissed and withdrawn cases do not count. `why` is the reply note, else the `recommendation_why` of the option set the reply chose from.

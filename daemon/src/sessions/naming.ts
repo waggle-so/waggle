@@ -37,6 +37,7 @@ export function gitRoot(cwd: string): string | null {
   try {
     const result = spawnSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], {
       encoding: "utf8",
+      timeout: 2000,
     });
     if (result.status !== 0) return null;
     const out = result.stdout.trim();
@@ -52,6 +53,7 @@ export function gitBranch(cwd: string): string | null {
   try {
     const result = spawnSync("git", ["-C", cwd, "branch", "--show-current"], {
       encoding: "utf8",
+      timeout: 2000,
     });
     if (result.status !== 0) return null;
     const out = result.stdout.trim();
