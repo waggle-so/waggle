@@ -551,6 +551,8 @@ export const Item = z.object({
   // One option id; a list with "many"; the suggested reply text with "reply".
   recommendation: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).optional(),
   recommendation_why: z.string().optional(),
+  // WAG-435: why the human should open this decision before the one-click "take the recommendations".
+  look_first: z.string().optional(),
   group: Group.optional(),
 });
 export type Item = z.infer<typeof Item>;

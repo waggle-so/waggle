@@ -150,6 +150,8 @@ export const KNOCK_SETTINGS_DESCRIPTION =
 // which tells the agent to move the detail into an artifact instead.
 const WHY_MAX_LENGTH = 500;
 const RECOMMENDATION_WHY_MAX_LENGTH = 300;
+// WAG-435: the reason on a look_first item, shown as a chip on its row.
+export const LOOK_FIRST_MAX_LENGTH = 40;
 
 function overLengthMessage(field: string, length: number, max: number): string {
   return (
@@ -267,6 +269,15 @@ export const ItemInput = z
       'The id of the option you recommend (a list of ids with select "many"). With select reply: the answer as the human would write it, or leave it out when only the human knows it. Never an instruction to the human.',
     ),
     recommendation_why: z.string().min(1).optional().describe("1 to 2 sentences. Max 300 characters."),
+    look_first: z
+      .string()
+      .trim()
+      .min(1)
+      .max(LOOK_FIRST_MAX_LENGTH)
+      .optional()
+      .describe(
+        "A reason the human must open this decision first, 40 characters at most. Use it when the choice is hard to undo. The one-click take-the-recommendations skips this item.",
+      ),
     group: Group.optional().describe(
       "Items with the same group id share a heading, the how-it-works-now lines and the artifact variants.",
     ),

@@ -262,8 +262,13 @@ where the `need` stands in; required when there is more than one), `select` (`on
 default `one` with options, else `reply`), `max` (only with `many`, at most the number of options),
 `options` (the `Option` shape above; 2 to 12 with `one` and `many`, none with `reply`), `recommendation`
 (an option id; a list of ids with `many`; the suggested reply as plain text with `reply`, written as the human; left out when only the human knows the answer, and the daemon warns when it starts like an instruction),
-`recommendation_why` (at most 300 characters) and `group` (`{ id, title, now?, variants?, variant_label? }`:
+`recommendation_why` (at most 300 characters), `look_first` (optional, 1 to 40 characters, WAG-435: the reason the
+human must open this item before the one-click "Take as recommended"; use it when the choice is hard to undo) and
+`group` (`{ id, title, now?, variants?, variant_label? }`:
 items with one group id share a heading, the "how it works now" lines and the artifact variants).
+An ask with two or more items opens in the app as one list. "Take N as recommended" fills the undecided rows
+with their recommendation and sends nothing. It skips an item with `look_first`, an item with no recommendation
+and an item that is answered. An ask with no `look_first` works as before.
 
 Input rules (all in `KnockAskInput`, all give a message that names the fix):
 - `items` excludes `options`, `questions`, top-level `select` and top-level `max`: "give items, or options,
