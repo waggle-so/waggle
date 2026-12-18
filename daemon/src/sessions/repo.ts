@@ -138,10 +138,12 @@ export function resolveReal(path: string, allow: (p: string) => boolean = () => 
   return { real: cur, gone };
 }
 
-// The repo as the hello sends it: real paths. A step that cannot be read keeps the spelling git gave.
-export function resolveRepo(repo: RepoLocation): RepoLocation {
-  const fix = (p: string) => resolveReal(p)?.real ?? p;
-  return { root: fix(repo.root), worktrees: [...new Set(repo.worktrees.map(fix))] };
+// The repo as the hello sends it: real paths. A step that cannot be read keeps the spelling git gave, and so
+// does a worktree in a protected folder the repo is not in (C11).
+export function resolveRepo(repo: RepoLocation, home: string = homedir()): RepoLocation {
+  const root = resolveReal(repo.root, (p) => mayLook(p, repo.root, home))?.real ?? repo.root;
+  const fix = (w: string) => resolveReal(w, (p) => mayLook(p, root, home))?.real ?? w;
+  return { root, worktrees: [...new Set(repo.worktrees.map(fix))] };
 }
 
 export interface FolderAnswer {
@@ -182,15 +184,18 @@ function ownerOf(folder: string, allow: (p: string) => boolean): { main: boolean
 
 // AC9: a folder beside the gone one holds a checkout of another repo, or one the shim cannot place. Then the
 // daemon must not move the asks of the gone folder to this repo, whatever order the repos said hello in.
+// A shared folder that cannot be read, or that holds too many folders to look at, counts as foreign too.
 function foreignSibling(shared: string, goneName: string, repo: RepoLocation, allow: (p: string) => boolean): boolean {
   let names: string[];
   try {
     names = readdirSync(shared);
-  } catch {
-    return false;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code !== "ENOENT" && code !== "ENOTDIR";
   }
+  if (names.length > MAX_SIBLINGS) return true;
   const mine = new Set([repo.root, ...repo.worktrees]);
-  for (const name of names.slice(0, MAX_SIBLINGS)) {
+  for (const name of names) {
     if (name === goneName) continue;
     const folder = join(shared, name);
     if (!allow(folder)) return true;

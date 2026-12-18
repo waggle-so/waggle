@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventBus } from "../src/events";
@@ -240,6 +240,42 @@ describe("AC9: the order in which repos connect does not change the result", () 
     const old = past(join(root, "wt/old"));
     expect((await hello(store, a, home)).moved).toBe(1);
     expect(projectOf(old)).toBe(a);
+  });
+});
+
+describe("what the shim cannot see counts as another repo", () => {
+  test("a worktree in ~/Documents keeps the spelling git gave when the repo is elsewhere", () => {
+    const home = tmp();
+    mkdirSync(join(home, "code", "repo"), { recursive: true });
+    mkdirSync(join(home, "real"));
+    mkdirSync(join(home, "Documents"));
+    symlinkSync(join(home, "real"), join(home, "Documents", "wt"));
+    const worktrees = [join(home, "Documents", "wt")];
+    expect(resolveRepo({ root: join(home, "code", "repo"), worktrees }, home).worktrees).toEqual(worktrees);
+    mkdirSync(join(home, "Documents", "repo"));
+    expect(resolveRepo({ root: join(home, "Documents", "repo"), worktrees }, home).worktrees).toEqual([join(home, "real")]);
+  });
+
+  test("a shared folder that cannot be listed is foreign", () => {
+    const home = tmp();
+    const shared = join(home, "wt");
+    mkdirSync(shared);
+    const repo = { root: join(home, "repo"), worktrees: [] };
+    expect(inspectFolder(join(shared, "old"), repo, home)).toMatchObject({ gone: true });
+    expect(inspectFolder(join(shared, "old"), repo, home).foreign).toBeUndefined();
+    chmodSync(shared, 0o111); // names inside can be reached, but not listed
+    try {
+      expect(inspectFolder(join(shared, "old"), repo, home)).toMatchObject({ gone: true, foreign: true });
+    } finally {
+      chmodSync(shared, 0o755);
+    }
+  });
+
+  test("a shared folder with too many folders to look at is foreign", () => {
+    const home = tmp();
+    const shared = join(home, "wt");
+    for (let i = 0; i < 301; i++) mkdirSync(join(shared, `f${i}`), { recursive: true });
+    expect(inspectFolder(join(shared, "old"), { root: join(home, "repo"), worktrees: [] }, home).foreign).toBe(true);
   });
 });
 
