@@ -26,6 +26,26 @@ right
       { id: "request_changes", title: "Request changes", label: "Ask for changes first" } ],
       recommendation: "approve", recommendation_why: "It matches the design." }]
 
+## Write for a person who did not see the work
+
+The human may open the review hours later, with no memory of your session. Say three things, in this
+order, in the need (its first line stays the decision) and, when that gets long, in a markdown artifact named "Brief":
+
+1. Background: what this part of the product does, in 1 or 2 sentences.
+2. The change: what is different now, and why.
+3. What to judge: the one or two things that only the human can decide. Say what you already checked.
+
+Do not use a name, a branch or a number from your session without an explanation.
+
+WRONG
+    need: "Review WAG-433. The unread flag now clears in both UPDATEs. Tests pass."
+right
+    need: "Can this fix ship? An ask stays in Needs you after you read the agent's answer.
+
+    **Background:** Needs you lists the asks that wait for you.
+    **The change:** your reply now takes the ask off the list. Before, you had to open it again.
+    **What to judge:** is a reply enough to count as read? The tests for each kind of reply pass."
+
 ## Screenshots
 
 One PNG or JPEG, at most 20 MB, showing the real rendered state, not a mockup. Capture the whole
